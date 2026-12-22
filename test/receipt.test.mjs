@@ -85,6 +85,57 @@ Payment Details`
 function upi(receipt_text) {
   return { receipt_text }
 }
+test('a footer bank does not hide the masked account or leak its digits', async () => {
+  const input = screen.replace('101 Copy', '611 Copy') + '\nView Payment Location\nIV YES BANK'
+  const result = await (await post(upi(input))).json()
+  assert.equal(result.status, 'saved')
+  assert.match(result.message, /₹80 · Parkplus · Parking · Bank of India/)
+  assert.doesNotMatch(JSON.stringify(parseUPI(input)), /9876|YES BANK/)
+  assert.equal(parseUPI('YES BANK\n' + input).receipt.bank, 'Bank Of India')
+  assert.equal((await (await post(upi(input))).json()).status, 'duplicate')
+})
+test('ambiguous account names leave the account for review', async () => {
+  for (const [i, banks] of [
+    'Bank Of India\nYES BANK',
+    'Bank Of India - 9876\nHDFC Bank XX1234',
+  ].entries()) {
+    const input = screen
+      .replace('Bank Of India - 9876', banks)
+      .replace('101 Copy', 612 + i + ' Copy')
+    const result = await (await post(upi(input))).json()
+    assert.equal(result.status, 'review')
+    assert.equal(parseUPI(input).receipt.bank, '')
+  }
+})
+test('reference labels tolerate line breaks, punctuation, grouped digits and a section heading', async () => {
+  const withRef = (value) => upi(screen.replace('UPI Ref No: 000000000101 Copy', value))
+  for (const [reference, status] of [
+    ['UPI Ref. No.\n000000000614', 'saved'],
+    ['UPI Transaction ID: 0000 0000 0614', 'duplicate'],
+    ['UPI Transaction Details\nUTR: 000000000614', 'duplicate'],
+    ['UPI Ref. No.\n0000 0000 614', 'invalid'],
+    ['UPI Transaction ID: 0000 0000 06145', 'invalid'],
+    ['UPI Transaction ID: 0000 0000 O614', 'invalid'],
+    ['UTR: 000000000614\nUPI Ref. No.\n0000 0000 0615', 'invalid'],
+  ]) {
+    assert.equal((await (await post(withRef(reference))).json()).status, status, reference)
+  }
+})
+test('rejections identify the unreadable field without echoing receipt data', async () => {
+  for (const [from, to, reason] of [
+    ['101 Copy', '10 Copy', /12-digit UPI reference/i],
+    ['21 Dec', '31 Feb', /date and time/i],
+    ['Eighty', 'Eight', /amount/i],
+    ['Paid Successfully', 'Pending', /successful outgoing payment/i],
+    ['·80', '·80\nAmount\n₹800', /multiple amounts/i],
+  ]) {
+    const response = await post(upi(screen.replace(from, to)))
+    assert.equal(response.status, 422)
+    const { message } = await response.json()
+    assert.match(message, reason)
+    assert.doesNotMatch(message, /Parkplus|9876|@|000000000|Eighty|₹/)
+  }
+})
 test('UPI keeps the printed time and strips both UPI addresses and the sender', async () => {
   const request = upi(screen)
   assert.doesNotMatch(JSON.stringify(parseUPI(screen)), /9876|@|Sender|3:18/)
@@ -311,17 +362,17 @@ test('conflicting statuses, credits, missing outgoing evidence and multiple amou
     'UTR: 999999999999',
   ]) {
     const body = upi(screen + '\n' + text)
-    assert.equal(parseUPI(body.receipt_text), undefined, text)
+    assert.ok(parseUPI(body.receipt_text).error, text)
   }
-  assert.equal(
+  assert.match(
     parseUPI(
       upi(
         screen
           .replace('Paid Successfully', 'Transaction Successful')
           .replace('To\nParkplus', 'From\nUnknown'),
       ).receipt_text,
-    ),
-    undefined,
+    ).error,
+    /who you paid/,
   )
 })
 

@@ -87,7 +87,16 @@ function parseStamp(stamp: string) {
 // Accept raw OCR and the earlier pre-filtered text. Drop all unrelated lines.
 // A status or payment identifier hidden in a footer must not override conflicting evidence.
 export function parseUPI(text: string) {
-  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)) return
+  const statusError = { error: 'Open the full receipt for a successful outgoing payment.' }
+  const amountError = {
+    error: 'Could not verify the amount. Show the full amount or add manually.',
+  }
+  const stampError = { error: 'Show the payment date and time together on the receipt.' }
+  const referenceError = {
+    error: 'Expand payment details to show the 12-digit UPI reference or UTR.',
+  }
+  const conflict = { error: 'Found conflicting details. Capture just one payment or add manually.' }
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)) return statusError
   const raw = text
     .normalize('NFKC')
     .replace(/\r\n?|\u2028|\u2029/g, '\n')
@@ -102,10 +111,11 @@ export function parseUPI(text: string) {
       raw,
     )
   )
-    return
+    return statusError
 
   // Some apps print the amount and recipient together. Isolate the amount before matching.
   const input = raw
+    .replace(/^UPI transaction details:?$/gim, 'Transaction details')
     .replace(/^(?:payment|transaction) status *: *success(?:ful)?$/gim, 'Transaction successful')
     .replace(
       /^((?:you )?(?:paid|sent) (?:₹|INR|Rs\.?) *[\d,.]+) to (.+)$/gim,
@@ -118,29 +128,49 @@ export function parseUPI(text: string) {
       'UPI Ref No: ',
     )
   const fields: Record<string, string> = {}
+  const banks: string[] = []
+  const maskedBanks: string[] = []
   for (const match of input.matchAll(receiptPattern)) {
+    if (match.groups!.bank) {
+      const labels = match.groups!.mask ? maskedBanks : banks
+      labels.push(match.groups!.bank.trim())
+      continue
+    }
     const name = Object.keys(match.groups!).find((k) => match.groups![k] !== undefined)!
-    if (fields[name]) return
+    if (fields[name]) {
+      if (name === 'amount')
+        return { error: 'Found multiple amounts. Capture one payment or add manually.' }
+      if (name === 'reference')
+        return { error: 'Found multiple UPI references. Capture one payment.' }
+      if (name === 'stamp') return { error: 'Found multiple payment times. Capture one payment.' }
+      return conflict
+    }
     fields[name] = match[0].trim().replace(/\s+/g, ' ')
   }
-  const { success, reference, stamp, payee = '', bank = '', hint = '' } = fields
-  if (!success || !reference || !stamp || !fields.amount) return
+  // A partner bank in the footer can appear alongside the actual account.
+  const accounts = maskedBanks.length ? maskedBanks : banks
+  const bank = accounts.length === 1 ? accounts[0] : ''
+  const { success, reference, stamp, payee = '', hint = '' } = fields
+  if (!success) return statusError
+  if (!reference) return referenceError
+  if (!fields.amount) return amountError
   // Do not combine the phone's status-bar clock with an unrelated date below it.
-  if (/^\d{1,2}:\d{2}\n\d{1,2}[ /-]/.test(input)) return
+  if (!stamp || /^\d{1,2}:\d{2}\n\d{1,2}[ /-]/.test(input)) return stampError
   const amount = parseAmount(fields.amount, fields.words)
   const paid = parseStamp(stamp)
-  if (!paid || !amount) return
+  if (!paid) return stampError
+  if (!amount) return amountError
   // Reject additional or partially read monetary evidence, even on an unrecognised line.
   const remainder = input.replace(receiptPattern, '')
   if (
-    /(?:₹|\bINR\b|\bRs\.?)\s*[\d.,]|^(?:amount|you paid|rupees?|UPI (?:ref|transaction|txn)|UTR\b|RRN\b|bank reference)/im.test(
-      remainder,
-    )
+    /(?:₹|\bINR\b|\bRs\.?)\s*[\d.,]|^(?:amount|you paid|rupees?)/im.test(remainder) ||
+    /(?:₹|\bINR\b|\bRs\.?)\s*[\d.,]/i.test(payee)
   )
-    return
-  if (/(?:₹|\bINR\b|\bRs\.?)\s*[\d.,]/i.test(payee)) return
-  const ref = reference.match(/\d{12}/)![0]
-  if (/^0{12}$/.test(ref)) return
+    return amountError
+  if (/^(?:UPI (?:ref|transaction|txn)|UTR\b|RRN\b|bank reference)/im.test(remainder))
+    return { error: 'Found another possible UPI reference. Capture one payment or add manually.' }
+  const ref = reference.replace(/\D/g, '')
+  if (/^0{12}$/.test(ref)) return referenceError
 
   // A looser recipient label can contain a store/branch description. Pass only
   // that candidate, never the full line, sender block, amount or identifiers.
@@ -149,7 +179,7 @@ export function parseUPI(text: string) {
       /^(?:merchant(?: name| details)?|recipient details|payee name|payment made to|beneficiary name)(?: *[:=-] *|\n| )([^\n]{1,120})$/gim,
     ),
   ]
-  if (descriptions.length > 1) return
+  if (descriptions.length > 1) return conflict
   const description = descriptions[0]?.[1]?.trim()
   const label = payee.replace(new RegExp('^' + payeeLabel, 'i'), '').trim()
   if (
@@ -158,7 +188,7 @@ export function parseUPI(text: string) {
     !/^(?:(?:you )?paid |sent )/i.test(fields.amount) &&
     !(description && /^payment success/i.test(success))
   )
-    return
+    return { error: 'Show who you paid on the full payment receipt.' }
   const coded = /^q\d{5,16} [a-z]{2,10}$/i.test(label)
   const merchant = coded || safePayee(label) ? label : ''
   const candidate = !merchant && description && safePayee(description) ? description : undefined

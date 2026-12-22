@@ -53,12 +53,8 @@ export async function handleReceipt(
           (typeof body.account_label === 'string' &&
             /^[\p{L} ._-]{1,50}$/u.test(body.account_label))) &&
         parseUPI(body.receipt_text)
-      if (!parsed)
-        return reply(
-          'invalid',
-          422,
-          'Could not verify the UPI receipt. Open the full success screen or add it manually.',
-        )
+      if (!parsed) return reply('invalid', 422, 'Check the receipt_text field in your Shortcut.')
+      if ('error' in parsed) return reply('invalid', 422, 'Not saved. ' + parsed.error)
       const { tryAI, candidate } = parsed
       const receipt = { ...parsed.receipt, account_label: body.account_label }
       let result = await record(match[1], receipt, tryAI)
