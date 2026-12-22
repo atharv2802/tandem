@@ -1,0 +1,45 @@
+import { PGlite } from '@electric-sql/pglite'
+import { readFile } from 'node:fs/promises'
+
+export const people = [1, 2, 3].map((n) => '00000000-0000-4000-8000-00000000000' + n)
+export async function createDb(seed = false) {
+  const db = new PGlite()
+  await db.exec(`
+    create schema auth;
+    create role anon;
+    create role authenticated;
+    create role service_role;
+    create table auth.users(id uuid primary key);
+    create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    insert into auth.users values ('${people[0]}'), ('${people[1]}'), ('${people[2]}');
+  `)
+  await db.exec(await readFile('supabase/migrations/202612220001_tandem.sql', 'utf8'))
+  await db.exec(`insert into tandem.members(id,name,accounts) values
+    ('${people[0]}','Kabir','{"Bank of India"}'),
+    ('${people[1]}','Mira','{"Primary","Secondary"}');`)
+  if (seed) await db.exec(await readFile('local/sample.sql', 'utf8'))
+  return db
+}
+
+const calls = {
+  ledger: ['', []],
+  save_entry: ['$1::jsonb,$2', ['item', 'remember']],
+  delete_entry: ['$1', ['entry_id']],
+  phone_token: ['$1', ['issue']],
+  forget_merchant: ['$1', ['original_label']],
+  save_profile: ['$1,$2::text[]', ['display_name', 'labels']],
+  record_expense: ['$1,$2::jsonb', ['credential', 'receipt']],
+}
+export function invoke(db, user, name, args = {}, role = 'authenticated') {
+  if (!Object.hasOwn(calls, name)) throw Error('Unknown operation')
+  const [slots, keys] = calls[name]
+  return db.transaction(async (tx) => {
+    await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [people[user] ?? ''])
+    await tx.exec('set local role ' + role)
+    const { rows } = await tx.query(
+      `select public.${name}(${slots}) as result`,
+      keys.map((k) => args[k]),
+    )
+    return rows[0].result
+  })
+}

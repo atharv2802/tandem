@@ -1,0 +1,44 @@
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwind from '@tailwindcss/vite'
+import { createDb, invoke } from './local/db.mjs'
+
+// Demo only. The in-memory database is never part of the production bundle.
+export default defineConfig({
+  plugins: [
+    react(),
+    tailwind(),
+    {
+      name: 'fictional-household',
+      apply: 'serve',
+      configureServer(server) {
+        let db
+        server.middlewares.use('/demo', async (req, res) => {
+          res.setHeader('Content-Type', 'application/json')
+          if (
+            req.method !== 'POST' ||
+            req.headers['x-tandem-demo'] !== '1' ||
+            !['127.0.0.1', '::1'].includes(req.socket.remoteAddress)
+          ) {
+            res.statusCode = 403
+            return res.end('{}')
+          }
+          try {
+            let body = ''
+            for await (const chunk of req) {
+              body += chunk
+              if (body.length > 10000) throw Error()
+            }
+            const { user, name, args } = JSON.parse(body)
+            db ??= createDb(true)
+            const result = await invoke(await db, user, name, args)
+            res.end(JSON.stringify({ result }))
+          } catch (e) {
+            res.statusCode = 400
+            res.end(JSON.stringify({ error: e.code }))
+          }
+        })
+      },
+    },
+  ],
+})

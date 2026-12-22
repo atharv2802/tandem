@@ -1,0 +1,7 @@
+project_id = "tandem"
+
+[auth]
+enable_signup = false
+
+[functions.record-expense]
+verify_jwt = false
