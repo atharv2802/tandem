@@ -1519,9 +1519,19 @@ dialog .remember {
   list-style: decimal;
   padding-left: 20px;
 }
-.upi p,
-.upi li {
+.upi p {
   margin-top: 10px;
+}
+.upi li {
+  margin-top: 16px;
+}
+.upi li strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.upi li::marker {
+  color: var(--green);
+  font-weight: 650;
 }
 .upi code {
   font-weight: 600;

@@ -176,32 +176,68 @@ function UPISetup() {
     <details className="upi">
       <summary>Set up UPI capture</summary>
       <p>
-        Use your existing Action Button shortcut and phone token. Only capture a completed outgoing
-        payment. Never capture a PIN, OTP or sign-in screen.
+        Press and hold the Action Button to open your payment app. Once the payment succeeds, press
+        and hold again on the receipt to save it in Tandem.
+      </p>
+      <p>
+        Set this up on each iPhone while signed in to the payer’s own Tandem account. The phone
+        token tells Tandem who paid.
       </p>
       <ol>
         <li>
-          Keep <b>Get Current App</b> and your <b>If</b> check for the UPI apps you use. In the
-          payment branch, keep <b>Take Screenshot</b> and <b>Extract Text from Image</b>.
+          <strong>Create a shortcut</strong>
+          Open <b>Shortcuts</b>, tap <b>+</b> and name it <b>Save to Tandem</b>. Add{' '}
+          <b>Get Current App</b>, then <b>If</b>. Set the condition to <b>Current App is</b> and
+          choose your UPI app. For multiple apps, add one condition per app and select <b>Any</b>.
         </li>
         <li>
-          Remove the model, text filtering and test actions. Keep <b>Get Contents of URL</b> with
-          the address above, <b>POST</b> and your Authorization header.
+          <strong>Set the launch action</strong>
+          Between <b>Otherwise</b> and <b>End If</b>, add <b>Open App</b> and choose your preferred
+          UPI app. Put the actions in steps 3 to 6 between <b>If</b> and <b>Otherwise</b>.
         </li>
         <li>
-          In <b>Request Body</b>, choose <b>JSON</b>. Add one <b>Text</b> field named{' '}
-          <code>receipt_text</code>. Select the output of <b>Extract Text from Image</b> as its
-          value.
+          <strong>Read the receipt</strong>
+          Add <b>Take Screenshot</b>, then <b>Extract Text from Image</b>. Select the screenshot as
+          the image.
         </li>
         <li>
-          Use <b>Get Dictionary Value</b> to read <code>message</code> from the response. Send that
-          value to <b>Show Notification</b>.
+          <strong>Connect to Tandem</strong>
+          Copy the <b>Upload address</b> above. Add <b>Get Contents of URL</b>, paste the address
+          into the URL field and expand the action. Set <b>Method</b> to <b>POST</b>.
+          <p>
+            Under <b>Headers</b>, add a field named <code>Authorization</code>. Return to Tandem,
+            tap <b>Create token</b>, then <b>Copy header</b>. Paste the entire value into that
+            field. It already includes <code>Bearer</code>. Keep the token and configured shortcut
+            private.
+          </p>
+        </li>
+        <li>
+          <strong>Send the extracted text</strong>
+          Choose <b>Request Body → JSON → Add new field → Text</b>. Name it{' '}
+          <code>receipt_text</code>. Tap the value, choose <b>Select Variable</b> and tap the output
+          of <b>Extract Text from Image</b>.
+        </li>
+        <li>
+          <strong>Show the result</strong>
+          Add <b>Get Dictionary Value</b>. Set the key to <code>message</code> and the dictionary to
+          the output of <b>Get Contents of URL</b>. Add <b>Show Notification</b> and select the
+          dictionary value as its text.
+        </li>
+        <li>
+          <strong>Assign the Action Button</strong>
+          Save the shortcut. Open <b>Settings → Action Button</b> on your iPhone, swipe to{' '}
+          <b>Shortcut</b>, tap <b>Choose a Shortcut</b> and select <b>Save to Tandem</b>.
         </li>
       </ol>
       <p>
-        Tandem processes the full extracted text on Supabase without saving it. Cloudflare AI may
-        receive a filtered payee name or description, including a personal name. Keep the full
-        receipt on screen so the amount, date, time and UPI reference are visible.
+        <b>First capture.</b> Open a successful outgoing payment with the amount, date, time and
+        12-digit UPI reference visible. Press and hold the Action Button once. Allow the requested
+        permissions, then check the notification and the entry in <b>Transactions</b>.
+      </p>
+      <p>
+        <b>Privacy.</b> Only capture the receipt. Never capture a PIN, OTP or sign-in screen.
+        Supabase processes the full extracted text in memory. Cloudflare AI may receive a filtered
+        payee name or description, including a personal name.
       </p>
     </details>
   )
@@ -291,7 +327,6 @@ export function Preferences({
           Upload address
           <input readOnly value={endpoint} onClick={(e) => e.currentTarget.select()} />
         </label>
-        <UPISetup />
         {!demo && (
           <>
             <div className="flex gap-4">
@@ -344,6 +379,7 @@ export function Preferences({
             )}
           </>
         )}
+        <UPISetup />
       </section>
       <section className="panel">
         <h2>Remembered merchants</h2>
