@@ -28,8 +28,9 @@ Use a fresh personal project for this single household. Keep it separate from wo
 ```sh
 npx supabase login
 npx supabase link --project-ref YOUR_PROJECT_REF
-npx supabase db push
-npx supabase functions deploy record-expense
+npx supabase config diff
+npx supabase db push --remote
+npx supabase functions deploy record-expense --remote
 ```
 
 3. In Supabase Auth, provision two confirmed users. Use their UUIDs in the SQL editor with your chosen names and bank labels. Run this once. Only explicitly enrolled users get access.
@@ -45,7 +46,19 @@ insert into tandem.members (id, name, accounts) values
 
 ## Publish the site
 
-Connect only the private Tandem repository to [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/git-integration/). Select main, Node 24, build command `npm run build`, and output directory `dist`. Use the included pages.dev address. Supply VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to the production build. Keep preview builds disconnected from real data. Configure the live URL in Supabase Auth. The website has a public sign-in screen. The data is restricted to enrolled household members. Without both variables a production build cannot sign in.
+[Tandem](https://tandem-31s.pages.dev) uses Cloudflare Pages Direct Upload. Pushing a commit to GitHub alone does not publish the site. On a trusted computer, copy .env.example to .env.production.local and fill in the project URL and publishable key. This file is ignored by Git and only Vite's production mode loads it. The local demo still uses sample data.
+
+From a clean main checkout, sign in to the personal Cloudflare account and run the following commands. Check that the production environment is configured before deploying. The site cannot sign in without both values.
+
+```sh
+npm ci
+npm test
+npm run test:ui
+npm run build
+npx wrangler pages deploy dist --project-name tandem --branch main
+```
+
+Only dist is published. The website has a public sign-in screen. Database access requires a signed-in household member. For a new deployment address, adjust the auth site URL in supabase/config.toml, check the config diff, and push only the intended auth changes.
 
 ## Pair each iPhone
 

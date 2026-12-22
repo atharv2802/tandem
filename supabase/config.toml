@@ -2,6 +2,8 @@ project_id = "tandem"
 
 [auth]
 enable_signup = false
+enable_anonymous_sign_ins = false
+site_url = "https://tandem-31s.pages.dev"
 
 [functions.record-expense]
 verify_jwt = false
