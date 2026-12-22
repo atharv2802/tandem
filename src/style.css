@@ -472,7 +472,12 @@ button svg {
 .full > .pair {
   margin-bottom: 13px;
 }
+.full > .muted {
+  margin-bottom: 10px;
+}
 .row {
+  position: relative;
+  isolation: isolate;
   width: 100%;
   min-height: 64px;
   justify-content: flex-start;
@@ -486,7 +491,24 @@ button svg {
 .item:last-child {
   border: 0;
 }
-.row:hover,
+.row::before {
+  content: '';
+  position: absolute;
+  inset: 3px -10px;
+  z-index: -1;
+  border-radius: 12px;
+  transition: background 0.15s;
+}
+.row:hover {
+  color: var(--ink);
+}
+.row:is(:hover, :focus-visible)::before {
+  background: var(--soft);
+}
+.row:is(:hover, :focus-visible) .type {
+  background: var(--paper);
+  color: var(--ink);
+}
 .item:hover {
   background: var(--soft);
 }
