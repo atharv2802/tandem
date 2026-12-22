@@ -1503,3 +1503,32 @@ dialog .remember {
     overflow-wrap: anywhere;
   }
 }
+.upi {
+  min-width: 0;
+  background: var(--soft);
+  padding: 14px;
+  border-radius: 12px;
+  line-height: 1.5;
+}
+.upi summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 650;
+}
+.upi ol {
+  list-style: decimal;
+  padding-left: 20px;
+}
+.upi p,
+.upi li,
+.upi button,
+.upi input {
+  margin-top: 10px;
+}
+.upi small {
+  display: block;
+}
+.upi code {
+  font-weight: 600;
+  font-size: 13px;
+}

@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 
 export const people = [1, 2, 3].map((n) => '00000000-0000-4000-8000-00000000000' + n)
 export async function createDb(seed = false) {
@@ -13,7 +13,11 @@ export async function createDb(seed = false) {
     create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
     insert into auth.users values ('${people[0]}'), ('${people[1]}'), ('${people[2]}');
   `)
-  await db.exec(await readFile('supabase/migrations/202612220001_tandem.sql', 'utf8'))
+  for (const file of (await readdir('supabase/migrations'))
+    .filter((f) => f.endsWith('.sql'))
+    .sort()) {
+    await db.exec(await readFile('supabase/migrations/' + file, 'utf8'))
+  }
   await db.exec(`insert into tandem.members(id,name,accounts) values
     ('${people[0]}','Kabir','{"Bank of India"}'),
     ('${people[1]}','Mira','{"Primary","Secondary"}');`)
@@ -28,6 +32,7 @@ const calls = {
   phone_token: ['$1', ['issue']],
   forget_merchant: ['$1', ['original_label']],
   save_profile: ['$1,$2::text[]', ['display_name', 'labels']],
+  record_upi: ['$1,$2::jsonb,$3', ['credential', 'receipt', 'try_ai']],
   record_expense: ['$1,$2::jsonb', ['credential', 'receipt']],
 }
 export function invoke(db, user, name, args = {}, role = 'authenticated') {

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, type FormEvent } from 'react'
 import { LogOut, Moon, Sun, X } from 'lucide-react'
 import { demo, db, endpoint, rpc, localTime, type Ledger, type Member, type Entry } from './data'
 import { Avatar, categories } from './shared'
+import { upiFilter } from '../supabase/functions/record-expense/format.ts'
 export function Editor({
   entry: e,
   me,
@@ -171,6 +172,67 @@ export function Editor({
   )
 }
 
+function UPISetup() {
+  const [copied, setCopied] = useState('')
+  return (
+    <details className="upi">
+      <summary>Set up UPI capture</summary>
+      <p>
+        Use <b>Get Current App</b> and one <b>If</b> with <b>Any</b> of your UPI apps. Keep your
+        upload token. In that branch, keep <b>Take Screenshot</b> and <b>Extract Text from Image</b>
+        . Remove the Apple Intelligence step and its field mapping.
+      </p>
+      <ol>
+        <li>
+          Add <b>Match Text</b> on the extracted text. Paste this pattern into the pattern field.
+          <button
+            type="button"
+            className="secondary"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(upiFilter)
+                setCopied('Pattern copied')
+              } catch {
+                setCopied('Select and copy the pattern below.')
+              }
+            }}
+          >
+            Copy UPI pattern
+          </button>
+          <small role="status">{copied}</small>
+          <input
+            aria-label="UPI pattern"
+            value={upiFilter}
+            readOnly
+            onClick={(e) => e.currentTarget.select()}
+          />
+        </li>
+        <li>
+          Add <b>Combine Text</b>. Combine the matches with <b>New Lines</b>. Use Quick Look once to
+          check that the sender, UPI IDs and bank digits are gone. If no text matches, stop the
+          shortcut.
+        </li>
+        <li>
+          In <b>Get Contents of URL</b>, use the upload address above, POST, and your existing
+          Authorization header. Set Request Body to JSON with one Text field.
+          <div>
+            <code>receipt_text</code> = Combined Text
+          </div>
+        </li>
+        <li>
+          Use <b>Get Dictionary Value</b> for <code>message</code> from the response. Pass it to{' '}
+          <b>Show Notification</b>.
+        </li>
+      </ol>
+      <p>
+        Only capture a completed payment. Send the filtered matches only. Cloudflare AI may receive
+        an unfamiliar payee name to suggest a category. English receipts need a clear outgoing
+        payment, amount, date, time and 12-digit UPI reference. Add unrecognised receipts manually.
+      </p>
+    </details>
+  )
+}
+
 export function Preferences({
   data,
   me,
@@ -255,6 +317,7 @@ export function Preferences({
           Upload address
           <input readOnly value={endpoint} onClick={(e) => e.currentTarget.select()} />
         </label>
+        <UPISetup />
         {!demo && (
           <>
             <div className="flex gap-4">

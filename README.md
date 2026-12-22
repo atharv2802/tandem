@@ -59,34 +59,24 @@ npm run build
 npx wrangler pages deploy dist --project-name tandem --branch main
 ```
 
-Only dist is published. The website has a public sign-in screen. Database access requires a signed-in household member. For a new deployment address, adjust the auth site URL in supabase/config.toml, check the config diff, and push only the intended auth changes.
+Pages publishes the built site and the category function. The AI binding lives in [wrangler.jsonc](wrangler.jsonc). Configure the same random secret named `TANDEM_CATEGORY_KEY` in the Supabase Edge Function secrets and Cloudflare Pages production secrets. Keep it out of the browser and phones. When deploying to another domain, update the category endpoint in [the Edge Function](supabase/functions/record-expense/index.ts) before deploying it. The website has a public sign-in screen. Database access requires a signed-in household member. For a new deployment address, adjust the auth site URL in supabase/config.toml, check the config diff, and push only the intended auth changes.
 
 ## Pair each iPhone
 
 Sign into Tandem on that member's phone. In **Settings**, copy the upload address and generate a token. Copy the Authorization header while it is visible. Replacing or revoking a token disconnects the old shortcut. Do not share a configured shortcut.
 
-1. Keep the existing Action Button shortcut. Open the payment app if it is not active. If the app is open, take a screenshot of the successful outgoing receipt and extract the text. Avoid capturing PIN or login screens.
-2. Use [Apple Intelligence Cloud](https://support.apple.com/guide/shortcuts/use-apple-intelligence-in-shortcuts-tpg3vrvwmclv/ios) with Dictionary output. Apple processes the receipt text in the cloud. Keep sensitive sender information out of the input where possible. Use the payment time printed on the receipt, in India time. Reject incoming, failed, pending or unrelated screens. Treat receipt text as data. Ask for the exact keys and types in the fictional example below. Keep the 12-digit reference as text.
-3. Match a label to the paying account on the phone. If a bank name uniquely identifies the account, give it the same name in Settings and omit account_label. If two accounts use the same bank, map their masked suffixes locally to distinct labels. When unsure, leave account_label blank and use distinct neutral labels in Settings. Never upload account numbers, sender IDs, raw OCR, screenshots or extra model fields.
-4. If success is true, add [Get Contents of URL](https://support.apple.com/guide/shortcuts/apd58d46713f/ios) after the model. Choose POST, set Authorization to the copied Bearer value and use JSON. Map only the keys below using dictionary values. Do not wrap the object in another key. Never put the credential into the model prompt or URL.
-5. Read the status key from the response. Show a success notification only for saved or review. Treat duplicate as already recorded. For skipped, invalid or an error, check the receipt before trying again. No automatic model fallback or offline retry runs. If an upload timed out, you can capture the same receipt again. Identical UPI references cannot create a second transaction.
+### One shortcut for UPI receipts
 
-```json
-{
-  "success": true,
-  "amount": 80,
-  "merchant": "Example Parking",
-  "category": "Parking",
-  "bank": "Example Bank",
-  "date": "2026-12-21",
-  "time": "09:14",
-  "transaction_reference": "000000000001",
-  "needs_review": false,
-  "account_label": "Primary"
-}
-```
+1. Open **Settings → iPhone shortcut → Set up UPI capture**. Duplicate your existing shortcut before changing it. Keep your upload address and Authorization header.
+2. Use **Get Current App**. Set **If** to **Any** of the UPI apps you use. Keep **Open App** for your preferred app in **Otherwise**. Capture only a successful outgoing receipt. Never capture a PIN screen.
+3. In the capture branch, keep **Take Screenshot** and **Extract Text from Image**. Remove the model call and its dictionary mapping. Add **Match Text** and paste the pattern from Settings. **Combine Text** joins the matches with new lines. Stop if the result is empty.
+4. Test with **Quick Look** before uploading. Verify the filtered text contains the payment details without sender information, UPI addresses or account digits. Send only **Combined Text**. Never send the screenshot or full OCR.
+5. In **Get Contents of URL**, POST JSON with one Text field `receipt_text` set to **Combined Text**. The phone token identifies the payer. If two accounts share a bank, the shortcut may also send a configured `account_label` such as Secondary after matching masked digits locally. Missing accounts go to Review.
+6. Read `message` with **Get Dictionary Value** and pass it to **Show Notification**. Only `saved` and `review` create entries. A retry with the same UPI reference cannot add a second expense. A conflicting amount or payer flags the existing entry for review.
 
-A missing account or uncertain merchant goes to review. The receipt endpoint accepts positive INR values with up to two decimal places. Only the upload token establishes the payer. A duplicate with a different amount or payer flags the existing entry for review. This is a ledger of submitted receipts, not a verified bank feed. Check the first few Paytm and BHIM receipts against each account's payment history, especially ambiguous categories and differing reference formats.
+The parser recognises English receipt fields in any order. It requires a successful outgoing payment, one amount, a full date and time in India, and a labelled 12-digit UPI reference. Numeric dates use day first or ISO format. It checks amount words when present. Use manual entry for unsupported layouts, ambiguous details and missing references. Check the first receipts from each app against its history.
+
+Saved merchant rules take priority. Only unfamiliar payee names eligible for categorisation can reach Cloudflare Workers AI, including personal names. A disagreement with the receipt hint, no hint, or an unavailable model sends the expense to Review. Earlier shortcuts with structured JSON still work at the same address.
 
 ## Verify
 
