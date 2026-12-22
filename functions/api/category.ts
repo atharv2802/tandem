@@ -14,7 +14,7 @@ export async function onRequestPost({ request, env }: { request: Request; env: E
   const merchant = await request.text()
   if (!/^[\p{L}\p{M}0-9 .&'’()_+/-]{1,120}$/u.test(merchant) || /\d{4}/.test(merchant))
     return new Response(null, { status: 400 })
-  const { response } = await env.AI.run('@cf/meta/llama-3.1-8b-instruct', {
+  const { response } = await env.AI.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
     messages: [
       {
         role: 'system',
