@@ -30,6 +30,7 @@ const post = (body, credential = token, classify = async () => undefined) =>
           }
         : invoke(db, -1, 'record_upi', { credential, receipt, try_ai }, 'service_role'),
     classify,
+    (credential) => invoke(db, -1, 'phone_authorized', { credential }, 'service_role'),
   )
 test('receipt HTTP handler and database, using fictional shortcut payloads', async () => {
   assert.equal((await post(receipt, '')).status, 401)
@@ -56,7 +57,6 @@ test('receipt HTTP handler and database, using fictional shortcut payloads', asy
   )
 })
 
-import { upiFilter } from '../supabase/functions/record-expense/format.ts'
 import { parseUPI } from '../supabase/functions/record-expense/upi.ts'
 import { onRequestPost } from '../functions/api/category.ts'
 
@@ -82,13 +82,12 @@ Paid at 09:14 AM, 21 Dec 2026
 UPI Ref No: 000000000101 Copy
 AB
 Payment Details`
-function upi(input) {
-  const matches = input.match(new RegExp(upiFilter.slice('(?im)'.length), 'gimu'))
-  return { receipt_text: matches?.join('\n') ?? '' }
+function upi(receipt_text) {
+  return { receipt_text }
 }
 test('UPI keeps the printed time and strips both UPI addresses and the sender', async () => {
   const request = upi(screen)
-  assert.doesNotMatch(request.receipt_text, /9876|@|Sender|3:18/)
+  assert.doesNotMatch(JSON.stringify(parseUPI(screen)), /9876|@|Sender|3:18/)
   const calls = []
   const classify = async (name) => {
     calls.push(name)
@@ -115,7 +114,7 @@ test('UPI keeps the printed time and strips both UPI addresses and the sender', 
   assert.equal(park.paid_at, '2026-12-21T09:14:00')
   assert.equal(entries.find((e) => e.reference === '000000000102').paid_at, '2026-12-21T13:32:00')
 })
-test('rejects unverifiable amounts, statuses, references, dates, raw OCR and extra fields', async () => {
+test('rejects unverifiable amounts, statuses, references, dates and extra fields', async () => {
   const before = (await invoke(db, 0, 'ledger')).entries.length
   for (const body of [
     ...['Pending', 'Payment Failed', 'Received Successfully'].map((s) =>
@@ -130,9 +129,10 @@ test('rejects unverifiable amounts, statuses, references, dates, raw OCR and ext
       ['21 Dec', '31 Feb'],
       ['09:14', '13:55'],
       ['101 Copy', '10 Copy'],
+      ['101 Copy', '000 Copy'],
       ['·80', '·80\nAmount\n·900'],
     ].map(([a, b]) => upi(screen.replace(a, b))),
-    { receipt_text: screen },
+    { receipt_text: [screen] },
     { ...upi(screen), payer: 'fake' },
     { ...upi(screen), account_label: '9876' },
     { ...upi(screen), app: 'BHIM' },
@@ -289,7 +289,7 @@ RRN
   for (const [input, merchant, amount, date, time, bank] of layouts) {
     const body = upi(input)
     assert.deepEqual(Object.keys(body), ['receipt_text'])
-    assert.doesNotMatch(body.receipt_text, /@|Sender|XX1234|9988/)
+    assert.doesNotMatch(JSON.stringify(parseUPI(input)) ?? '', /@|Sender|XX1234|9988/)
     const result = parseUPI(body.receipt_text)
     assert.ok(result, body.receipt_text)
     const r = result.receipt
@@ -311,7 +311,6 @@ test('conflicting statuses, credits, missing outgoing evidence and multiple amou
     'UTR: 999999999999',
   ]) {
     const body = upi(screen + '\n' + text)
-    assert.doesNotMatch(body.receipt_text, /Private Person/)
     assert.equal(parseUPI(body.receipt_text), undefined, text)
   }
   assert.equal(
@@ -337,4 +336,183 @@ test('a second phone can supply a local account alias without sending bank digit
   const entry = (await invoke(db, 0, 'ledger')).entries.find((e) => e.reference === '000000000401')
   assert.equal(entry.account, 'Secondary')
   assert.equal(entry.payer, (await invoke(db, 1, 'ledger')).me)
+})
+
+test('phone authorization precedes body processing, even for invalid input', async () => {
+  await assert.rejects(
+    invoke(db, 0, 'phone_authorized', { credential: token }),
+    /permission denied/,
+  )
+  const revoked = await invoke(db, 1, 'phone_token', { issue: true })
+  await invoke(db, 1, 'phone_token', { issue: false })
+  const request = new Request('https://example.test', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + revoked },
+    body: 'untrusted body',
+  })
+  const result = await handleReceipt(request, assert.fail, assert.fail, (credential) =>
+    invoke(db, -1, 'phone_authorized', { credential }, 'service_role'),
+  )
+  assert.equal(result.status, 401)
+  assert.equal(request.bodyUsed, false)
+  assert.equal(result.headers.get('cache-control'), 'no-store')
+  assert.equal((await post(upi('a'.repeat(17000)))).status, 413)
+  assert.equal((await post(upi('₹'.repeat(6000)))).status, 413)
+  assert.equal((await post(screen)).status, 422)
+})
+
+test('older filtered Shortcut output is still accepted', async () => {
+  const input = `+ Paid Successfully
+Amount
+·80
+Rupees Eighty Only
+a Fuel Edit
+To
+Parkplus
+Bank Of India
+Paid at 09:14 AM, 21 Dec 2026
+UPI Ref No: 000000000501 Copy`
+  assert.equal((await (await post(upi(input))).json()).status, 'saved')
+})
+
+test('only allowlisted fields reach storage and AI sees only recipient text', async () => {
+  const input =
+    screen.replace('Parkplus', 'Example Coffee Shop').replace('101 Copy', '502 Copy') +
+    '\nAccount number: 503412340000\nprivate message\nBalance: 20,000\nSender mobile 9876543210'
+  const calls = []
+  const result = await post(upi(input), token, async (...args) => {
+    calls.push(args)
+    return 'Food'
+  })
+  assert.deepEqual(calls, [['Example Coffee Shop']])
+  const entry = (await invoke(db, 0, 'ledger')).entries.find((e) => e.reference === '000000000502')
+  assert.equal(entry.merchant, 'Example Coffee Shop')
+  assert.doesNotMatch(
+    JSON.stringify([entry, await result.json()]),
+    /private message|@|Sender|9876|503412340000|20,000|Share Help/,
+  )
+  for (const label of [
+    '+91 9034 567 123',
+    'Account 342',
+    'abcd@bank',
+    'From Private Sender',
+    '0101 1234',
+    'Sender mobile',
+    'UPI ID',
+  ]) {
+    const parsed = parseUPI(screen.replace('Parkplus', label))
+    assert.ok(!parsed?.tryAI, label)
+    assert.ok(!parsed?.receipt.merchant, label)
+  }
+})
+
+test('AI can extract a verbatim payee and category but never supply payment facts', async () => {
+  const input = `12:38
+Payment status: Successful
+You paid ₹245 to Olive Cafe via UPI
+example@bank
+From: Example Sender
+Bank of India - 9876
+Date & time: 15 Dec 2026, 08:33 PM
+RRN: 000000000503`
+  const modelInputs = []
+  const classify = async (payee, extract) => {
+    assert.equal(extract, true)
+    const response = await onRequestPost({
+      request: new Request('https://example.test', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer internal', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payee }),
+      }),
+      env: {
+        TANDEM_CATEGORY_KEY: 'internal',
+        AI: {
+          run: async (_, options) => {
+            modelInputs.push(options.messages[1].content)
+            return { response: 'Olive Cafe\nFood' }
+          },
+        },
+      },
+    })
+    return await response.text()
+  }
+  const result = await (await post(upi(input), token, classify)).json()
+  assert.deepEqual(modelInputs, [JSON.stringify({ merchant: 'Olive Cafe via UPI' })])
+  assert.equal(result.status, 'review')
+  assert.match(result.message, /Olive Cafe · Food/)
+  const entry = (await invoke(db, 0, 'ledger')).entries.find((e) => e.reference === '000000000503')
+  assert.equal(entry.amount, 24500)
+  assert.equal(entry.paid_at, '2026-12-15T20:33:00')
+  const fake = async () => 'Invented Diner\nShopping\n₹500'
+  const review = await (await post(upi(input.replace('0503', '0504')), token, fake)).json()
+  assert.equal(review.status, 'review')
+  assert.doesNotMatch(review.message, /Invented|Shopping|500/)
+  for (const [a, b] of [
+    ['₹245', ''],
+    ['000000000503', 'invalid'],
+    ['Successful', 'Failed'],
+  ]) {
+    assert.equal((await post(upi(input.replace(a, b)), token, classify)).status, 422)
+  }
+  assert.equal(modelInputs.length, 1)
+})
+
+test('no save or AI on mixed receipts, conflicting amounts, nonpayments or sensitive screens', async () => {
+  const before = (await invoke(db, 0, 'ledger')).entries.length
+  let calls = 0
+  for (const extra of [
+    'UPI PIN',
+    'OTP 123456',
+    'Your payment has failed',
+    'Cashback received',
+    'Amount debited: ₹900',
+    'UPI Reference ID: 000000000991',
+    'Transaction amount: 50',
+    'or pay INR 3.75',
+    'Payment date: 5 March 2026 12:00 PM',
+    screen,
+  ]) {
+    const response = await post(
+      upi(screen.replace('Parkplus', 'Cafe') + '\n' + extra),
+      token,
+      async () => {
+        calls++
+        return 'Food'
+      },
+    )
+    assert.equal(response.status, 422, extra)
+  }
+  assert.equal(calls, 0)
+  assert.equal((await invoke(db, 0, 'ledger')).entries.length, before)
+})
+
+test('a lost server response or revoked credential cannot bypass authentication or leak text', async () => {
+  const makeRequest = () =>
+    new Request('https://example.test', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(
+        upi(screen.replace('101 Copy', '599 Copy').replace('Parkplus', 'Example Tea Shop')),
+      ),
+    })
+  const fail = async () => {
+    throw new Error('private text: ' + screen)
+  }
+  const failed = await handleReceipt(makeRequest(), fail, assert.fail, async () => true)
+  assert.equal(failed.status, 503)
+  assert.doesNotMatch(await failed.text(), /private text|9876|Sender/)
+  const temp = await invoke(db, 1, 'phone_token', { issue: true })
+  const result = await post(
+    upi(screen.replace('101 Copy', '599 Copy').replace('Parkplus', 'Example Tea Shop')),
+    temp,
+    async () => {
+      await invoke(db, 1, 'phone_token', { issue: false })
+      return 'Food'
+    },
+  )
+  assert.equal(result.status, 401)
+  assert.equal(
+    (await invoke(db, 0, 'ledger')).entries.some((e) => e.reference === '000000000599'),
+    false,
+  )
 })

@@ -2,7 +2,6 @@ import { useState, useRef, useEffect, type FormEvent } from 'react'
 import { LogOut, Moon, Sun, X } from 'lucide-react'
 import { demo, db, endpoint, rpc, localTime, type Ledger, type Member, type Entry } from './data'
 import { Avatar, categories } from './shared'
-import { upiFilter } from '../supabase/functions/record-expense/format.ts'
 export function Editor({
   entry: e,
   me,
@@ -173,61 +172,36 @@ export function Editor({
 }
 
 function UPISetup() {
-  const [copied, setCopied] = useState('')
   return (
     <details className="upi">
       <summary>Set up UPI capture</summary>
       <p>
-        Use <b>Get Current App</b> and one <b>If</b> with <b>Any</b> of your UPI apps. Keep your
-        upload token. In that branch, keep <b>Take Screenshot</b> and <b>Extract Text from Image</b>
-        . Remove the Apple Intelligence step and its field mapping.
+        Use your existing Action Button shortcut and phone token. Only capture a completed outgoing
+        payment. Never capture a PIN, OTP or sign-in screen.
       </p>
       <ol>
         <li>
-          Add <b>Match Text</b> on the extracted text. Paste this pattern into the pattern field.
-          <button
-            type="button"
-            className="secondary"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(upiFilter)
-                setCopied('Pattern copied')
-              } catch {
-                setCopied('Select and copy the pattern below.')
-              }
-            }}
-          >
-            Copy UPI pattern
-          </button>
-          <small role="status">{copied}</small>
-          <input
-            aria-label="UPI pattern"
-            value={upiFilter}
-            readOnly
-            onClick={(e) => e.currentTarget.select()}
-          />
+          Keep <b>Get Current App</b> and your <b>If</b> check for the UPI apps you use. In the
+          payment branch, keep <b>Take Screenshot</b> and <b>Extract Text from Image</b>.
         </li>
         <li>
-          Add <b>Combine Text</b>. Combine the matches with <b>New Lines</b>. Use Quick Look once to
-          check that the sender, UPI IDs and bank digits are gone. If no text matches, stop the
-          shortcut.
+          Remove the model, text filtering and test actions. Keep <b>Get Contents of URL</b> with
+          the address above, <b>POST</b> and your Authorization header.
         </li>
         <li>
-          In <b>Get Contents of URL</b>, use the upload address above, POST, and your existing
-          Authorization header. Set Request Body to JSON with one Text field.
-          <div>
-            <code>receipt_text</code> = Combined Text
-          </div>
+          In <b>Request Body</b>, choose <b>JSON</b>. Add one <b>Text</b> field named{' '}
+          <code>receipt_text</code>. Select the output of <b>Extract Text from Image</b> as its
+          value.
         </li>
         <li>
-          Use <b>Get Dictionary Value</b> for <code>message</code> from the response. Pass it to{' '}
-          <b>Show Notification</b>.
+          Use <b>Get Dictionary Value</b> to read <code>message</code> from the response. Send that
+          value to <b>Show Notification</b>.
         </li>
       </ol>
       <p>
-        Only capture a completed payment. Send the filtered matches only. Cloudflare AI may receive
-        an unfamiliar payee name to suggest a category. English receipts need a clear outgoing
-        payment, amount, date, time and 12-digit UPI reference. Add unrecognised receipts manually.
+        Tandem processes the full extracted text on Supabase without saving it. Cloudflare AI may
+        receive a filtered payee name or description, including a personal name. Keep the full
+        receipt on screen so the amount, date, time and UPI reference are visible.
       </p>
     </details>
   )

@@ -1,5 +1,5 @@
 import { parseUPI } from './upi.ts'
-import { categories } from './format.ts'
+import { categories, safePayee } from './format.ts'
 
 type Result = { status: string; merchant?: string; category?: string; account?: string }
 type RecordReceipt = (credential: string, receipt: unknown, tryAI?: boolean) => Promise<Result>
@@ -8,20 +8,39 @@ type RecordReceipt = (credential: string, receipt: unknown, tryAI?: boolean) => 
 export async function handleReceipt(
   request: Request,
   record: RecordReceipt,
-  classify: (merchant: string) => Promise<string | undefined>,
+  classify: (merchant: string, extract?: boolean) => Promise<string | undefined>,
+  authorize: (credential: string) => Promise<boolean>,
 ) {
   const reply = (status: string, code: number, message?: string) =>
-    Response.json({ status, message }, { status: code })
+    Response.json({ status, message }, { status: code, headers: { 'Cache-Control': 'no-store' } })
   if (request.method !== 'POST') return reply('method_not_allowed', 405)
   const match = /^Bearer ([a-f0-9]{64})$/i.exec(request.headers.get('authorization') ?? '')
   if (!match) return reply('unauthorized', 401, 'Check your Tandem phone token.')
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json')
     return reply('invalid', 415)
+  try {
+    if (!(await authorize(match[1])))
+      return reply('unauthorized', 401, 'Check your Tandem phone token.')
+  } catch {
+    return reply('unavailable', 503, 'Unable to verify the phone. Try again.')
+  }
   let body
   try {
-    const text = await request.text()
-    if (text.length > 4096) return reply('invalid', 413)
-    body = JSON.parse(text)
+    const reader = request.body?.getReader()
+    if (!reader) return reply('invalid', 400)
+    const bytes = new Uint8Array(16384)
+    let size = 0
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (size + value.length > bytes.length) {
+        await reader.cancel()
+        return reply('invalid', 413, 'Receipt too long. Capture only the payment details.')
+      }
+      bytes.set(value, size)
+      size += value.length
+    }
+    body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size)))
   } catch {
     return reply('invalid', 400)
   }
@@ -40,14 +59,26 @@ export async function handleReceipt(
           422,
           'Could not verify the UPI receipt. Open the full success screen or add it manually.',
         )
-      const { tryAI } = parsed
+      const { tryAI, candidate } = parsed
       const receipt = { ...parsed.receipt, account_label: body.account_label }
       let result = await record(match[1], receipt, tryAI)
       if (result.status === 'classify') {
-        const suggestion = await classify(receipt.merchant).catch(() => undefined)
-        if (suggestion && categories.includes(suggestion)) {
-          receipt.needs_review = receipt.category !== suggestion
-          receipt.category = suggestion
+        if (candidate) {
+          const answer = await classify(candidate, true).catch(() => undefined)
+          if (answer) {
+            // Model output can only select existing payee text and an allowed category.
+            const [name, category] = answer.split('\n')
+            if (safePayee(name) && candidate.includes(name)) {
+              receipt.merchant = name
+              if (categories.includes(category)) receipt.category = category
+            }
+          }
+        } else if (safePayee(receipt.merchant)) {
+          const suggestion = await classify(receipt.merchant).catch(() => undefined)
+          if (suggestion && categories.includes(suggestion)) {
+            receipt.needs_review = receipt.category !== suggestion
+            receipt.category = suggestion
+          }
         }
         result = await record(match[1], receipt, false)
       }
@@ -68,6 +99,35 @@ export async function handleReceipt(
         .join(' · ')
       return reply(status, 200, message)
     }
+    // Keep the original dictionary shortcut. Never forward an arbitrary OCR body to SQL.
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      Array.isArray(body) ||
+      typeof body.success !== 'boolean' ||
+      Object.keys(body).some(
+        (k) =>
+          ![
+            'success',
+            'amount',
+            'merchant',
+            'category',
+            'bank',
+            'date',
+            'time',
+            'transaction_reference',
+            'needs_review',
+            'account_label',
+          ].includes(k),
+      ) ||
+      Object.values(body).some(
+        (v) =>
+          v !== null &&
+          (typeof v === 'object' ||
+            (typeof v === 'string' && (v.length > 120 || /[\r\n]/.test(v)))),
+      )
+    )
+      return reply('invalid', 422)
     const { status } = await record(match[1], body)
     return reply(status, status === 'unauthorized' ? 401 : status === 'invalid' ? 422 : 200)
   } catch {

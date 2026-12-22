@@ -1520,13 +1520,8 @@ dialog .remember {
   padding-left: 20px;
 }
 .upi p,
-.upi li,
-.upi button,
-.upi input {
+.upi li {
   margin-top: 10px;
-}
-.upi small {
-  display: block;
 }
 .upi code {
   font-weight: 600;

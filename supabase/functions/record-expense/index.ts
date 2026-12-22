@@ -6,14 +6,17 @@ const db = createClient(
   { auth: { persistSession: false } },
 )
 
-async function classify(merchant: string) {
+async function classify(merchant: string, extract = false) {
   const key = Deno.env.get('TANDEM_CATEGORY_KEY')
   if (!key) return
   const response = await fetch('https://tandem-31s.pages.dev/api/category', {
     method: 'POST',
     redirect: 'error',
-    headers: { Authorization: 'Bearer ' + key },
-    body: merchant,
+    headers: {
+      Authorization: 'Bearer ' + key,
+      'Content-Type': extract ? 'application/json' : 'text/plain',
+    },
+    body: extract ? JSON.stringify({ payee: merchant }) : merchant,
     signal: AbortSignal.timeout(5000),
   })
   if (response.ok) return await response.text()
@@ -33,5 +36,10 @@ Deno.serve((request) =>
       return data
     },
     classify,
+    async (credential) => {
+      const { data, error } = await db.rpc('phone_authorized', { credential })
+      if (error) throw error
+      return data === true
+    },
   ),
 )

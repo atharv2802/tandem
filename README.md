@@ -69,14 +69,19 @@ Sign into Tandem on that member's phone. In **Settings**, copy the upload addres
 
 1. Open **Settings → iPhone shortcut → Set up UPI capture**. Duplicate your existing shortcut before changing it. Keep your upload address and Authorization header.
 2. Use **Get Current App**. Set **If** to **Any** of the UPI apps you use. Keep **Open App** for your preferred app in **Otherwise**. Capture only a successful outgoing receipt. Never capture a PIN screen.
-3. In the capture branch, keep **Take Screenshot** and **Extract Text from Image**. Remove the model call and its dictionary mapping. Add **Match Text** and paste the pattern from Settings. **Combine Text** joins the matches with new lines. Stop if the result is empty.
-4. Test with **Quick Look** before uploading. Verify the filtered text contains the payment details without sender information, UPI addresses or account digits. Send only **Combined Text**. Never send the screenshot or full OCR.
-5. In **Get Contents of URL**, POST JSON with one Text field `receipt_text` set to **Combined Text**. The phone token identifies the payer. If two accounts share a bank, the shortcut may also send a configured `account_label` such as Secondary after matching masked digits locally. Missing accounts go to Review.
-6. Read `message` with **Get Dictionary Value** and pass it to **Show Notification**. Only `saved` and `review` create entries. A retry with the same UPI reference cannot add a second expense. A conflicting amount or payer flags the existing entry for review.
+3. Keep **Take Screenshot** and **Extract Text from Image** in the capture branch. Remove **Match Text**, **Combine Text**, any model call and temporary test actions.
+4. In **Get Contents of URL**, keep the upload address and Authorization header. Choose **POST** and **JSON**. Add one **Text** field named `receipt_text`. Select the output of **Extract Text from Image** as its value. Never send the image itself.
+5. Pass `message` from **Get Dictionary Value** to **Show Notification**. Only `saved` and `review` create entries. Retrying the same UPI reference cannot add a second expense. A conflicting amount or payer flags the existing entry for review.
 
-The parser recognises English receipt fields in any order. It requires a successful outgoing payment, one amount, a full date and time in India, and a labelled 12-digit UPI reference. Numeric dates use day first or ISO format. It checks amount words when present. Use manual entry for unsupported layouts, ambiguous details and missing references. Check the first receipts from each app against its history.
+The phone token identifies the payer. If two accounts share a bank, the shortcut may also send a configured `account_label` such as Secondary after matching masked digits locally. Missing accounts go to Review.
 
-Saved merchant rules take priority. Only unfamiliar payee names eligible for categorisation can reach Cloudflare Workers AI, including personal names. A disagreement with the receipt hint, no hint, or an unavailable model sends the expense to Review. Earlier shortcuts with structured JSON still work at the same address.
+### What leaves the phone
+
+Supabase receives the full extracted text, which may include sender details and other text visible on screen. Capture only the receipt. The Edge Function authenticates the phone before reading the body, limits requests to 16 KiB and processes text in memory. Tandem does not log the body or store it in the ledger. The database receives structured transaction fields, including the payee, bank label and 12-digit reference.
+
+The parser requires evidence of a successful outgoing payment, one amount, a payment timestamp and a labelled UPI reference. It checks amount words when present. Numeric dates use day first or ISO format. The parser rejects unsupported or conflicting details. Use manual entry in those cases. Verify the first few receipts from each app against payment history.
+
+For unfamiliar merchants, Cloudflare Workers AI may receive a filtered recipient name or description, which can include a personal name. It can suggest a category or select a name that appears in the text. It cannot set the amount, reference, date, account or payer. Uncertain suggestions and model failures send otherwise valid expenses to Review. Saved merchant corrections still take priority. The same endpoint continues to accept pre-filtered receipts and original structured dictionaries.
 
 ## Verify
 

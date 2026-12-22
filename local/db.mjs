@@ -29,6 +29,7 @@ const calls = {
   ledger: ['', []],
   save_entry: ['$1::jsonb,$2', ['item', 'remember']],
   delete_entry: ['$1', ['entry_id']],
+  phone_authorized: ['$1', ['credential']],
   phone_token: ['$1', ['issue']],
   forget_merchant: ['$1', ['original_label']],
   save_profile: ['$1,$2::text[]', ['display_name', 'labels']],

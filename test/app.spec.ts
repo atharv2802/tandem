@@ -137,16 +137,14 @@ test('chart opens one day and an empty month shows no invented comparison', asyn
   await expect(page.getByText('Average payment')).toBeVisible()
 })
 
-test('UPI setup copies the filter without replacing the phone token', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test('UPI setup explains the direct text upload on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 820 })
   await page.goto('/')
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByText('Set up UPI capture').click()
-  await page.getByRole('button', { name: 'Copy UPI pattern' }).click()
-  await expect(page.getByText('Pattern copied')).toBeVisible()
-  const pattern = await page.getByLabel('UPI pattern').inputValue()
-  expect(pattern).toContain('paid successfully')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(pattern)
+  const setup = page.locator('details.upi')
+  await expect(setup).toContainText('receipt_text')
+  await expect(setup).toContainText('output of Extract Text from Image')
+  await expect(setup).not.toContainText(/Match Text|Combine Text|Copy UPI pattern/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })

@@ -1,4 +1,4 @@
-import { categories, receiptPattern, payeeLabel } from './format.ts'
+import { categories, receiptPattern, payeeLabel, safePayee } from './format.ts'
 
 const merchants: Record<string, string> = {
   parkplus: 'Parking',
@@ -84,48 +84,102 @@ function parseStamp(stamp: string) {
   return { date: year + '-' + pad(month) + '-' + pad(day), time: pad(hour) + ':' + m }
 }
 
+// Accept raw OCR and the earlier pre-filtered text. Drop all unrelated lines.
+// A status or payment identifier hidden in a footer must not override conflicting evidence.
 export function parseUPI(text: string) {
-  const input = text.replaceAll('\r', '').trim()
-  const matches = [...input.matchAll(new RegExp(receiptPattern, 'gimu'))]
-  if (matches.map((m) => m[0]).join('\n') !== input) return
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)) return
+  const raw = text
+    .normalize('NFKC')
+    .replace(/\r\n?|\u2028|\u2029/g, '\n')
+    .replace(/[\u200b-\u200f\ufeff]/g, '')
+    .split('\n')
+    .map((line) => line.trim().replace(/[ \t]+/g, ' '))
+    .filter(Boolean)
+    .join('\n')
+  if (
+    !raw ||
+    /\b(?:pending|processing|failed|declined|received|refunded|reversed|cancelled|canceled|unsuccessful|credited|refund|in progress|awaiting|collect request|payment request|requested money|request received|otp|pin|passcode|password|not successful|not paid|not completed|did not go through)\b/i.test(
+      raw,
+    )
+  )
+    return
+
+  // Some apps print the amount and recipient together. Isolate the amount before matching.
+  const input = raw
+    .replace(/^(?:payment|transaction) status *: *success(?:ful)?$/gim, 'Transaction successful')
+    .replace(
+      /^((?:you )?(?:paid|sent) (?:₹|INR|Rs\.?) *[\d,.]+) to (.+)$/gim,
+      '$1\nRecipient details: $2',
+    )
+    .replace(/^(?:total amount|amount debited|transaction amount) *: */gim, 'Amount: ')
+    .replace(/^(?:date & time|payment date) *: */gim, 'Date: ')
+    .replace(
+      /^(?:UPI transaction reference|UPI reference ID|UPI ref\.? no\.?) *: */gim,
+      'UPI Ref No: ',
+    )
   const fields: Record<string, string> = {}
-  for (const match of matches) {
+  for (const match of input.matchAll(receiptPattern)) {
     const name = Object.keys(match.groups!).find((k) => match.groups![k] !== undefined)!
-    if (name === 'negative' || fields[name]) return
+    if (fields[name]) return
     fields[name] = match[0].trim().replace(/\s+/g, ' ')
   }
   const { success, reference, stamp, payee = '', bank = '', hint = '' } = fields
   if (!success || !reference || !stamp || !fields.amount) return
-  if (!payee && !/paid successfully|money sent/i.test(success) && !/^you paid/i.test(fields.amount))
-    return
-  const paid = parseStamp(stamp)
+  // Do not combine the phone's status-bar clock with an unrelated date below it.
+  if (/^\d{1,2}:\d{2}\n\d{1,2}[ /-]/.test(input)) return
   const amount = parseAmount(fields.amount, fields.words)
+  const paid = parseStamp(stamp)
   if (!paid || !amount) return
-  const merchant = payee.replace(new RegExp('^' + payeeLabel, 'i'), '').trim()
-  const coded = /^q\d+/i.test(merchant)
+  // Reject additional or partially read monetary evidence, even on an unrecognised line.
+  const remainder = input.replace(receiptPattern, '')
+  if (
+    /(?:₹|\bINR\b|\bRs\.?)\s*[\d.,]|^(?:amount|you paid|rupees?|UPI (?:ref|transaction|txn)|UTR\b|RRN\b|bank reference)/im.test(
+      remainder,
+    )
+  )
+    return
+  if (/(?:₹|\bINR\b|\bRs\.?)\s*[\d.,]/i.test(payee)) return
+  const ref = reference.match(/\d{12}/)![0]
+  if (/^0{12}$/.test(ref)) return
+
+  // A looser recipient label can contain a store/branch description. Pass only
+  // that candidate, never the full line, sender block, amount or identifiers.
+  const descriptions = [
+    ...input.matchAll(
+      /^(?:merchant(?: name| details)?|recipient details|payee name|payment made to|beneficiary name)(?: *[:=-] *|\n| )([^\n]{1,120})$/gim,
+    ),
+  ]
+  if (descriptions.length > 1) return
+  const description = descriptions[0]?.[1]?.trim()
+  const label = payee.replace(new RegExp('^' + payeeLabel, 'i'), '').trim()
+  if (
+    !label &&
+    !/paid successfully|money sent/i.test(success) &&
+    !/^(?:(?:you )?paid |sent )/i.test(fields.amount) &&
+    !(description && /^payment success/i.test(success))
+  )
+    return
+  const coded = /^q\d{5,16} [a-z]{2,10}$/i.test(label)
+  const merchant = coded || safePayee(label) ? label : ''
+  const candidate = !merchant && description && safePayee(description) ? description : undefined
   const categoryHint = categories.find((cat) =>
     hint
       .toLowerCase()
       .replace(/ edit$/i, '')
       .endsWith(cat.toLowerCase()),
   )
-  const ref = reference.match(/\d{12}/)!
-  const { date, time } = paid
-  const key = merchant.toLowerCase()
+  const recipient = merchant || candidate || ''
+  const key = recipient.toLowerCase()
   const known = Object.hasOwn(merchants, key) ? merchants[key] : undefined
   const receipt = {
     success: true,
     amount,
-    merchant,
+    merchant: known ? recipient : merchant,
     bank,
-    date,
-    time,
-    transaction_reference: ref[0],
+    ...paid,
+    transaction_reference: ref,
     category: known ?? categoryHint ?? 'Uncategorized',
     needs_review: !known,
   }
-  return {
-    receipt,
-    tryAI: !known && !coded && /\p{L}/u.test(merchant) && !/[0-9]{4}/.test(merchant),
-  }
+  return { receipt, candidate, tryAI: !known && !coded && Boolean(merchant || candidate) }
 }
