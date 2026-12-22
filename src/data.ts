@@ -72,11 +72,6 @@ export const money = (n: number) =>
     minimumFractionDigits: n % 100 ? 2 : 0,
     maximumFractionDigits: 2,
   })
-export const net = (rows: Entry[]) =>
-  rows.reduce(
-    (v, e) => v + (e.kind === 'Transfer' ? 0 : e.kind === 'Refund' ? -e.amount : e.amount),
-    0,
-  )
 export const monthTitle = (key: string) =>
   new Date(key + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
 export function exportCsv(rows: Entry[], members: Member[]) {

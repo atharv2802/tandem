@@ -1,3 +1,5 @@
+import { net, shiftMonth } from './analytics'
+import type { Selection } from './Summary'
 import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -8,18 +10,16 @@ import {
   ChevronRight,
   Download,
   House,
-  LayoutGrid,
+  ChartNoAxesCombined,
+  ArrowLeftRight,
+  ListChecks,
+  ChevronDown,
   ListFilter,
   Moon,
   Plus,
-  ReceiptText,
-  Search,
-  Settings,
-  ShoppingBag,
   Sun,
-  TicketCheck,
 } from 'lucide-react'
-import { Avatar, categories } from './shared'
+import { Avatar, MerchantIcon } from './shared'
 import { Editor, Preferences } from './forms'
 import {
   db,
@@ -29,7 +29,6 @@ import {
   localTime,
   money,
   monthTitle,
-  net,
   type Entry,
   type Ledger,
 } from './data'
@@ -38,11 +37,12 @@ import '@fontsource-variable/manrope'
 import './style.css'
 
 const Summary = lazy(() => import('./Summary'))
-const pages = ['Overview', 'Transactions', 'Needs review', 'Settings']
-const icons = [LayoutGrid, ReceiptText, TicketCheck, Settings]
+const pages = ['Home', 'Analytics', 'Transactions', 'Review'] as const
+type Page = (typeof pages)[number] | 'Settings'
+const icons = [House, ChartNoAxesCombined, ArrowLeftRight, ListChecks]
 function Logo() {
   return (
-    <div className="brand">
+    <div className="word">
       <img src="/tandem.svg" alt="" />
       Tandem
     </div>
@@ -75,7 +75,7 @@ function Login() {
               Password
               <input name="password" type="password" required autoComplete="current-password" />
             </label>
-            <button className="primary">
+            <button className="btn">
               Sign in <ArrowRight />
             </button>
             <small role="alert">{message}</small>
@@ -145,17 +145,15 @@ function App() {
 }
 
 function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> }) {
-  const { entries, members } = data
+  const { entries } = data
+  const members = [...data.members].sort((a, b) => a.name.localeCompare(b.name))
   const me = members.find((m) => m.id === data.me)!
-  const [page, setPage] = useState(0),
-    [month, setMonth] = useState(localTime().slice(0, 7)),
-    [payer, setPayer] = useState('')
-  const [query, setQuery] = useState(''),
-    [cat, setCat] = useState(''),
-    [account, setAccount] = useState('')
-  const [range, setRange] = useState(['', ''])
-  const [filters, setFilters] = useState(false),
-    [dialog, setDialog] = useState<Entry | 'new' | null>(null)
+  const [page, setPage] = useState<Page>('Home'),
+    [month, setMonth] = useState(localTime().slice(0, 7))
+  const [selection, setSelection] = useState<Selection>({})
+  const [filters, setFilters] = useState(false)
+  const [hidden, setHidden] = useState(false)
+  const [dialog, setDialog] = useState<Entry | 'new' | null>(null)
   const [notice, setNotice] = useState('')
   const [dark, setDark] = useState(localStorage.theme === 'dark')
   useEffect(() => {
@@ -168,123 +166,309 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
       return () => clearTimeout(t)
     }
   }, [notice])
-  function clear() {
-    setCat('')
-    setAccount('')
-    setQuery('')
-    setRange(['', ''])
+  const today = localTime().slice(0, 10)
+  const review = entries.filter((e) => e.review)
+  function navigate(next: Page, filter: Selection = {}) {
     setFilters(false)
-  }
-  function navigate(i: number) {
-    clear()
-    setPayer('')
-    setPage(i)
+    setSelection(filter)
+    setPage(next)
     window.scrollTo(0, 0)
   }
-  function step(n: number) {
-    const d = new Date(month + '-01T12:00Z')
-    d.setUTCMonth(d.getUTCMonth() + n)
-    setMonth(d.toISOString().slice(0, 7))
+  const fmt = hidden ? () => '₹••••' : money
+  function list(rows: Entry[]) {
+    if (!rows.length)
+      return (
+        <p className="empty">
+          {page === 'Review' ? 'Nothing to review here.' : 'No transactions for this selection.'}
+        </p>
+      )
+    return rows.map((e) => {
+      const member = members.find((m) => m.id === e.payer)!
+      const date = e.paid_at.startsWith(today)
+        ? 'Today'
+        : new Date(e.paid_at.slice(0, 10) + 'T00:00').toLocaleDateString('en-GB', {
+            day: 'numeric',
+            month: 'short',
+            year: e.paid_at.startsWith(today.slice(0, 4)) ? undefined : 'numeric',
+          })
+      return (
+        <button key={e.id} className="row entry" onClick={() => setDialog(e)}>
+          <MerchantIcon {...e} />
+          <span className="label">
+            <span>{e.merchant}</span>
+            <small>
+              {date} · {e.account || 'Unassigned'}
+              {page !== 'Home' && <span className="mobileCategory"> · {e.category}</span>}
+              {e.review && <span className="reviewReason">{e.review}</span>}
+            </small>
+          </span>
+          <span className="type">{e.category}</span>
+          <Avatar member={member} alt={member !== members[0]} />
+          <span className={'money ' + e.kind}>
+            {e.kind === 'Refund' && '+'}
+            {fmt(e.amount)}
+            {e.kind !== 'Expense' && <small>{e.kind}</small>}
+          </span>
+        </button>
+      )
+    })
   }
-  const review = entries.filter((e) => e.review)
-  const all = page === 2 ? review : entries
-  const inPeriod = all.filter(
-    (e) =>
-      page === 2 ||
-      (page === 1 && range.some(Boolean)
-        ? (!range[0] || e.paid_at.slice(0, 10) >= range[0]) &&
-          (!range[1] || e.paid_at.slice(0, 10) <= range[1])
-        : e.paid_at.startsWith(month)),
-  )
-  const rows = inPeriod.filter(
-    (e) =>
-      (!payer || e.payer === payer) &&
-      (!cat || e.category === cat) &&
-      (!account || (account === '__missing' ? !e.account : e.account === account)) &&
-      [e.merchant, e.notes, e.reference]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  )
-  const custom = page === 1 && range.some(Boolean)
-  return (
-    <div className="shell">
-      <aside>
-        <Logo />
-        <nav>
-          {pages.map((p, i) => {
-            const Icon = icons[i]
-            return (
-              <button key={p} className={page === i ? 'current' : ''} onClick={() => navigate(i)}>
-                <Icon />
-                <span>{p}</span>
-                {i === 2 && review.length > 0 && <b>{review.length}</b>}
-              </button>
-            )
-          })}
-        </nav>
-        <div className="bottom">
-          <button className="theme" onClick={() => setDark(!dark)}>
-            {dark ? <Sun /> : <Moon />}
-            {dark ? 'Light' : 'Dark'} mode
+  const {
+    payer = '',
+    category = '',
+    account = '',
+    merchant = '',
+    kind = '',
+    from = '',
+    to = '',
+    query = '',
+  } = selection
+  const custom = Boolean(from || to)
+  const update = (patch: Selection) => setSelection({ ...selection, ...patch })
+  function transactions() {
+    const rows = (page === 'Review' ? review : entries).filter((e) => {
+      const day = e.paid_at.slice(0, 10)
+      return (
+        (page === 'Review' ||
+          (custom ? (!from || day >= from) && (!to || day <= to) : day.startsWith(month))) &&
+        (!payer || e.payer === payer) &&
+        (!category || e.category === category) &&
+        (!account || (account === '__missing' ? !e.account : e.account === account)) &&
+        (!kind || e.kind === kind) &&
+        (!merchant || e.merchant === merchant) &&
+        [e.merchant, e.notes, e.reference]
+          .join(' ')
+          .toLowerCase()
+          .includes(query.trim().toLowerCase())
+      )
+    })
+    const active = Boolean(payer || category || account || kind || merchant || custom)
+    return (
+      <>
+        <div className="tools">
+          <input
+            type="search"
+            aria-label="Search transactions"
+            placeholder="Search transactions"
+            value={query}
+            onChange={(e) => update({ query: e.target.value })}
+          />
+          <button
+            className="secondary"
+            aria-expanded={filters}
+            onClick={() => setFilters(!filters)}
+          >
+            <ListFilter />
+            Filters
           </button>
-          <button className="profile" onClick={() => navigate(3)}>
-            <Avatar member={me} alt={me !== members[0]} />
-            <span>
-              {me.name}
-              <small>{demo ? 'Demo household' : 'My household'}</small>
-            </span>
-            <ChevronRight />
+          <button
+            className="secondary"
+            disabled={!rows.length}
+            onClick={() => exportCsv(rows, members)}
+          >
+            <Download />
+            CSV
           </button>
+          {(active || query) && (
+            <button className="link" onClick={() => setSelection({})}>
+              Clear
+            </button>
+          )}
         </div>
-      </aside>
-      <main className="content">
-        <div className="mobileHead">
-          <Logo />
-          <button aria-label="My profile" onClick={() => navigate(3)}>
-            <Avatar member={me} />
-          </button>
-        </div>
-        <header>
-          <div>
-            <h1>{pages[page]}</h1>
-            {page === 2 && <p>Across all months · {review.length} to check</p>}
-          </div>
-          <div className="toolbar">
-            {page < 2 && !custom && (
-              <div className="calendar">
-                <button aria-label="Previous month" onClick={() => step(-1)}>
-                  <ChevronLeft />
-                </button>
-                <span>
-                  <CalendarDays />
-                  {monthTitle(month)}
+        {filters && (
+          <div className="more">
+            <label>
+              Paid by
+              <select value={payer} onChange={(e) => update({ payer: e.target.value })}>
+                <option value="">Household</option>
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Category
+              <select value={category} onChange={(e) => update({ category: e.target.value })}>
+                <option value="">All categories</option>
+                {[...new Set(entries.map((e) => e.category))].sort().map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Account
+              <select value={account} onChange={(e) => update({ account: e.target.value })}>
+                <option value="">All accounts</option>
+                <option value="__missing">Unassigned</option>
+                {[...new Set(entries.map((e) => e.account))]
+                  .filter(Boolean)
+                  .sort()
+                  .map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Type
+              <select value={kind} onChange={(e) => update({ kind: e.target.value })}>
+                <option value="">All types</option>
+                {['Expense', 'Transfer', 'Refund'].map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+            </label>
+            {page === 'Transactions' && (
+              <>
+                <label>
+                  From
                   <input
-                    type="month"
-                    aria-label="Month"
-                    value={month}
-                    onChange={(e) => e.target.value && setMonth(e.target.value)}
-                    onClick={(e) => {
-                      try {
-                        e.currentTarget.showPicker()
-                      } catch {}
-                    }}
+                    type="date"
+                    value={from}
+                    onChange={(e) => update({ from: e.target.value })}
                   />
-                </span>
-                <button aria-label="Next month" onClick={() => step(1)}>
-                  <ChevronRight />
-                </button>
-              </div>
+                </label>
+                <label>
+                  To
+                  <input type="date" value={to} onChange={(e) => update({ to: e.target.value })} />
+                </label>
+              </>
             )}
-            {page !== 3 && (
-              <button className="primary add" onClick={() => setDialog('new')}>
+          </div>
+        )}
+        {active && (
+          <p className="selection">
+            {[
+              members.find((m) => m.id === payer)?.name,
+              category,
+              account === '__missing' ? 'Unassigned' : account,
+              kind,
+              merchant,
+              custom && (from === to ? from : (from || 'Start') + ' – ' + (to || 'Today')),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
+        <section className="panel full">
+          <div className="pair">
+            <h2>
+              {rows.length} {rows.length === 1 ? 'transaction' : 'transactions'}
+            </h2>
+            <strong>{fmt(net(rows))}</strong>
+          </div>
+          {page === 'Review' && (
+            <p className="muted">
+              Across all months · Check the merchant, account and category. These payments already
+              count toward your totals.
+            </p>
+          )}
+          {list(rows)}
+        </section>
+      </>
+    )
+  }
+  return (
+    <>
+      <header className="mast">
+        <div className="head shell">
+          <button onClick={() => navigate('Home')}>
+            <Logo />
+          </button>
+          <nav className="nav">
+            {pages.map((name, i) => {
+              const Icon = icons[i]
+              return (
+                <button
+                  key={name}
+                  className={page === name ? 'on' : ''}
+                  aria-current={page === name ? 'page' : undefined}
+                  onClick={() => navigate(name)}
+                >
+                  <Icon />
+                  {name}
+                  {name === 'Review' && review.length > 0 && (
+                    <b className="badge">{review.length}</b>
+                  )}
+                </button>
+              )
+            })}
+          </nav>
+          <div className="right">
+            <button
+              className="theme"
+              aria-label={dark ? 'Use light theme' : 'Use dark theme'}
+              onClick={() => setDark(!dark)}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
+            <div className="line" />
+            <button
+              aria-label="Settings"
+              title={'Settings · ' + me.name}
+              onClick={() => navigate('Settings')}
+            >
+              <span className="flex">
+                {members.map((m, i) => (
+                  <Avatar key={m.id} member={m} alt={i > 0} />
+                ))}
+              </span>
+              <ChevronDown />
+            </button>
+          </div>
+        </div>
+      </header>
+      <main className="shell">
+        <div className="title">
+          <h1>{page === 'Home' ? 'Overview' : page === 'Review' ? 'Needs review' : page}</h1>
+          {page !== 'Settings' && (
+            <div className="controls">
+              {page !== 'Review' && !custom && (
+                <div className="month">
+                  <button
+                    aria-label="Previous month"
+                    disabled={month === '1900-01'}
+                    onClick={() => setMonth(shiftMonth(month, -1))}
+                  >
+                    <ChevronLeft />
+                  </button>
+                  <label className="date">
+                    <CalendarDays />
+                    {monthTitle(month)}
+                    <input
+                      type="month"
+                      aria-label="Month"
+                      min="1900-01"
+                      max={today.slice(0, 7)}
+                      value={month}
+                      onChange={(e) => {
+                        if (e.target.value && e.target.validity.valid) setMonth(e.target.value)
+                      }}
+                      onClick={(e) => {
+                        try {
+                          e.currentTarget.showPicker()
+                        } catch {}
+                      }}
+                    />
+                  </label>
+                  <button
+                    aria-label="Next month"
+                    disabled={month >= today.slice(0, 7)}
+                    onClick={() => setMonth(shiftMonth(month, 1))}
+                  >
+                    <ChevronRight />
+                  </button>
+                </div>
+              )}
+              <button className="btn" aria-label="Add expense" onClick={() => setDialog('new')}>
                 <Plus />
                 Add expense
               </button>
-            )}
-          </div>
-        </header>
-        {page === 3 ? (
+            </div>
+          )}
+        </div>
+        {page === 'Settings' ? (
           <Preferences
             data={data}
             me={me}
@@ -292,172 +476,24 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
             toggle={() => setDark(!dark)}
             refresh={refresh}
           />
+        ) : page === 'Transactions' || page === 'Review' ? (
+          transactions()
         ) : (
-          <>
-            <div className="tabs">
-              {[{ id: '', name: 'Household' }, ...members].map((m, i) => (
-                <button
-                  key={m.id}
-                  className={m.id === payer ? 'selected' : ''}
-                  onClick={() => setPayer(m.id)}
-                >
-                  {i === 0 ? <House /> : <Avatar member={members[i - 1]} alt={i > 1} />}
-                  {m.name}
-                </button>
-              ))}
-            </div>
-            {page === 0 ? (
-              <Suspense fallback={<div className="blank">Loading spending…</div>}>
-                <Summary
-                  rows={rows}
-                  month={month}
-                  members={members}
-                  payer={payer}
-                  open={(by, value) => {
-                    if (by === 'merchant') setQuery(value)
-                    else if (by === 'account') setAccount(value)
-                    else setCat(value)
-                    setFilters(Boolean(value))
-                    setPage(1)
-                  }}
-                />
-              </Suspense>
-            ) : (
-              <>
-                <div className="filters">
-                  <div className="search">
-                    <Search />
-                    <input
-                      type="search"
-                      placeholder="Search transactions"
-                      aria-label="Search transactions"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                    />
-                  </div>
-                  <button
-                    className={'outline ' + (filters ? 'active' : '')}
-                    onClick={() => setFilters(!filters)}
-                  >
-                    <ListFilter />
-                    Filters
-                  </button>
-                  <button
-                    className="outline"
-                    disabled={!rows.length}
-                    onClick={() => exportCsv(rows, members)}
-                  >
-                    <Download />
-                    CSV
-                  </button>
-                </div>
-                {filters && (
-                  <div className="more">
-                    <label>
-                      Category
-                      <select value={cat} onChange={(e) => setCat(e.target.value)}>
-                        <option value="">All categories</option>
-                        {[...new Set(entries.map((e) => e.category))].sort().map((c) => (
-                          <option key={c}>{c}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Account
-                      <select value={account} onChange={(e) => setAccount(e.target.value)}>
-                        <option value="">All accounts</option>
-                        <option value="__missing">Unassigned</option>
-                        {[...new Set(entries.map((e) => e.account))].filter(Boolean).map((c) => (
-                          <option key={c}>{c}</option>
-                        ))}
-                      </select>
-                    </label>
-                    {page === 1 &&
-                      ['From', 'To'].map((label, i) => (
-                        <label key={label}>
-                          {label}
-                          <input
-                            type="date"
-                            value={range[i]}
-                            onChange={(e) =>
-                              setRange(range.map((v, j) => (i === j ? e.target.value : v)))
-                            }
-                          />
-                        </label>
-                      ))}
-                    <button onClick={clear}>Clear</button>
-                  </div>
-                )}
-              </>
-            )}
-            <section className="panel activity">
-              <div className="sectionHead">
-                <h2>{page === 0 ? 'Recent transactions' : rows.length + ' transactions'}</h2>
-                {page === 0 ? (
-                  <button className="link" onClick={() => setPage(1)}>
-                    View all <ArrowRight />
-                  </button>
-                ) : (
-                  <strong>{money(net(rows))}</strong>
-                )}
-              </div>
-              <div className="row labels">
-                <span>Merchant</span>
-                <span>Category</span>
-                <span>Paid by</span>
-                <span>Date</span>
-                <span>Amount</span>
-              </div>
-              {(page === 0 ? rows.slice(0, 6) : rows).map((e) => {
-                const m = members.find((x) => x.id === e.payer)!
-                const Icon = Object.hasOwn(categories, e.category)
-                  ? categories[e.category]
-                  : ShoppingBag
-                const date = new Date(e.paid_at).toLocaleDateString('en-GB', {
-                  day: 'numeric',
-                  month: 'short',
-                  ...(page === 2 || custom ? { year: 'numeric' } : {}),
-                })
-                return (
-                  <button className="row entry" key={e.id} onClick={() => setDialog(e)}>
-                    <span className="merchant">
-                      <span
-                        className={'icon c' + (Object.keys(categories).indexOf(e.category) % 6)}
-                      >
-                        <Icon />
-                      </span>
-                      <span>
-                        <strong>{e.merchant}</strong>
-                        <small>
-                          {e.review || e.account || 'Unassigned'}
-                          <span className="mobileDate"> · {date}</span>
-                        </small>
-                      </span>
-                    </span>
-                    <span>
-                      <span className="tag">{e.category}</span>
-                    </span>
-                    <span className="paidby">
-                      <Avatar member={m} alt={m !== members[0]} />
-                      {m.name}
-                    </span>
-                    <span>{date}</span>
-                    <span className={'value ' + e.kind}>
-                      {e.kind === 'Refund' && '+'}
-                      {money(e.amount)}
-                      {e.kind !== 'Expense' && <small>{e.kind}</small>}
-                    </span>
-                  </button>
-                )
-              })}
-              {!rows.length && (
-                <div className="blank">
-                  <ReceiptText />
-                  {page === 2 ? 'Nothing to review here.' : 'No transactions for this selection.'}
-                </div>
-              )}
-            </section>
-          </>
+          <Suspense fallback={<div className="empty">Loading spending…</div>}>
+            <Summary
+              entries={entries}
+              members={members}
+              month={month}
+              today={today}
+              analytics={page === 'Analytics'}
+              hidden={hidden}
+              mask={() => setHidden(!hidden)}
+              fmt={fmt}
+              list={list}
+              details={() => navigate('Analytics')}
+              open={(filter) => navigate('Transactions', filter)}
+            />
+          </Suspense>
         )}
         {demo && <footer>Local demo · Fictional data resets when the server restarts</footer>}
       </main>
@@ -480,7 +516,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
           {notice}
         </div>
       )}
-    </div>
+    </>
   )
 }
 

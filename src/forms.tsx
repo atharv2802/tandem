@@ -155,7 +155,7 @@ export function Editor({
           {error && <p role="alert">{error}</p>}
           {editable && (
             <div className="actions">
-              <button className="primary" disabled={busy} type="submit">
+              <button className="btn" disabled={busy} type="submit">
                 {busy ? 'Saving…' : e ? 'Save changes' : 'Save expense'}
               </button>
               {e && (
@@ -238,7 +238,7 @@ export function Preferences({
           Use a bank name or nickname, never an account number. Existing entries keep their original
           labels.
         </p>
-        <button className="primary" disabled={busy}>
+        <button className="btn" disabled={busy}>
           Save profile
         </button>
       </form>
@@ -259,7 +259,7 @@ export function Preferences({
           <>
             <div className="flex gap-4">
               <button
-                className="outline"
+                className="secondary"
                 disabled={busy}
                 onClick={() => {
                   if (
@@ -290,7 +290,7 @@ export function Preferences({
                 <input type="password" value={'Bearer ' + secret} readOnly />
                 <button
                   type="button"
-                  className="outline"
+                  className="secondary"
                   onClick={async () => {
                     try {
                       await navigator.clipboard.writeText('Bearer ' + secret)

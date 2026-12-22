@@ -1,163 +1,519 @@
-import { useState } from 'react'
-import { ArrowRight } from 'lucide-react'
-import { BarChart, Bar, ResponsiveContainer, Tooltip, XAxis, Cell } from 'recharts'
-import { net, money, type Entry, type Member } from './data'
-import { Avatar } from './shared'
-const colors = [
-  '#168366',
-  '#dec060',
-  '#ee906b',
-  '#829ad4',
-  '#b8a7d8',
-  '#67bcb7',
-  '#91ac77',
-  '#cd95a6',
+import { useState, type ReactNode } from 'react'
+import { ArrowDownRight, ArrowUpRight, ArrowRight, Eye, EyeOff, Sparkles } from 'lucide-react'
+import {
+  AreaChart,
+  Area,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { net, summarize, groupPurchases } from './analytics'
+import { monthTitle, type Entry, type Member } from './data'
+import { Avatar, MerchantIcon } from './shared'
+
+export type Selection = Partial<
+  Record<'merchant' | 'account' | 'category' | 'payer' | 'kind' | 'from' | 'to' | 'query', string>
+>
+const palette = [
+  '#16806b',
+  '#eea469',
+  '#ae99df',
+  '#68b3d6',
+  '#e1c565',
+  '#d683a3',
+  '#7196b6',
+  '#8dba76',
+  '#c89078',
+  '#9071b6',
+  '#419da3',
+  '#d19946',
+  '#d26373',
+  '#5496cc',
+  '#8f9299',
 ]
+const percent = (amount: number, total: number) => Math.round((100 * amount) / total)
+const compact = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 })
+function heading(title: string, link: string, onClick: () => void) {
+  return (
+    <div className="pair">
+      <h2>{title}</h2>
+      <button className="link" onClick={onClick}>
+        {link}
+        <ArrowRight />
+      </button>
+    </div>
+  )
+}
 export default function Summary({
-  rows,
-  month,
+  entries,
   members,
-  payer,
+  month,
+  today,
+  analytics,
+  hidden,
+  mask,
+  fmt,
+  list,
+  details,
   open,
 }: {
-  rows: Entry[]
-  month: string
+  entries: Entry[]
   members: Member[]
-  payer: string
-  open: (by: string, c: string) => void
+  month: string
+  today: string
+  analytics: boolean
+  hidden: boolean
+  mask: () => void
+  fmt: (n: number) => string
+  list: (rows: Entry[]) => ReactNode
+  details: () => void
+  open: (selection?: Selection) => void
 }) {
-  const [by, setBy] = useState('category')
-  const spend = rows.filter((e) => e.kind === 'Expense')
-  const days = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate()
-  const daily = Array.from({ length: days }, (_, i) => ({ day: i + 1, value: 0 }))
-  const totals = new Map<string, number>()
-  for (const e of spend) {
-    daily[Number(e.paid_at.slice(8, 10)) - 1].value += e.amount
-    const key = by === 'merchant' ? e.merchant : by === 'account' ? e.account : e.category
-    totals.set(key, (totals.get(key) ?? 0) + e.amount)
+  const [dailyMode, setDaily] = useState(false)
+  const [by, setBy] = useState<'category' | 'account'>('category')
+  const daily = analytics && dailyMode
+  const { current, previous, baseline, trend } = summarize(entries, month, today)
+  const { total, rows, purchases, days, length, average } = current
+  const gross = net(purchases)
+  const refunds = rows.some((e) => e.kind === 'Refund')
+  const groups = groupPurchases(purchases, 'category')
+  const hasPrior = previous.rows.some((e) => e.kind !== 'Transfer')
+  const thisLabel = monthTitle(month).split(' ')[0]
+  const priorLabel = monthTitle(previous.month).split(' ')[0]
+  function compare(value: number, base: number) {
+    if (hidden) return null
+    if (base <= 0) return <span>No comparison available</span>
+    const change = percent(value - base, base)
+    return (
+      <>
+        <span className={change > 0 ? 'delta up' : 'delta'}>
+          {change > 0 ? <ArrowUpRight /> : change < 0 ? <ArrowDownRight /> : null}
+          {Math.abs(change)}%
+        </span>
+        <span>
+          vs {priorLabel.slice(0, 3)} 1–{baseline.days}
+        </span>
+      </>
+    )
   }
-  const visits = new Map<string, number>()
-  if (by === 'merchant')
-    for (const e of spend) visits.set(e.merchant, (visits.get(e.merchant) ?? 0) + 1)
-  const sorted = [...totals].sort(
-    (a, b) => (visits.get(b[0]) ?? 0) - (visits.get(a[0]) ?? 0) || b[1] - a[1],
-  )
-  const groups = sorted.slice(0, 5)
-  if (sorted.length > 5) groups.push(['Other', sorted.slice(5).reduce((sum, t) => sum + t[1], 0)])
-  const total = net(spend)
-  let angle = 0
-  const fill = groups
-    .map(([, n], i) => {
-      const start = angle
-      angle += (360 * n) / total
-      return colors[i] + ' ' + start + 'deg ' + angle + 'deg'
-    })
-    .join(',')
-  const max = Math.max(...daily.map((d) => d.value))
-  return (
-    <div className="summary">
-      <section className="hero">
-        <svg className="curves" viewBox="0 0 360 225" preserveAspectRatio="none" aria-hidden>
-          {Array.from({ length: 29 }, (_, i) => (
-            <path
-              key={i}
-              d={`M ${30 + i * 6} -25 C ${230 + i * 6} 50 ${70 + i * 8} 195 400 ${85 + i * 5}`}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth=".9"
-            />
-          ))}
-        </svg>
-        <p>{payer ? 'Personal' : 'Household'} spending</p>
-        <h2>{money(net(rows))}</h2>
-        <div className="share">
-          {members
-            .filter((m) => !payer || m.id === payer)
-            .map((m) => (
-              <div key={m.id}>
-                <Avatar member={m} alt={m !== members[0]} />
-                {m.name} <strong>{money(net(rows.filter((e) => e.payer === m.id)))}</strong>
-              </div>
-            ))}
-        </div>
-        <div className="trend">
-          <div>Daily expenses</div>
-          <ResponsiveContainer width="100%" height={108} minWidth={0}>
-            <BarChart data={daily} margin={{ left: 0, right: 0, top: 5, bottom: 0 }}>
-              <XAxis
-                dataKey="day"
-                ticks={[1, 5, 10, 15, 20, 25, days]}
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 11, fill: '#b5d1c7' }}
-                interval={0}
-                height={22}
-              />
-              <Tooltip
-                cursor={{ fill: '#ffffff12' }}
-                content={({ active, payload }) =>
-                  active && payload?.[0] ? (
-                    <div className="tip">
-                      Day {payload[0].payload.day} · {money(Number(payload[0].value))}
-                    </div>
-                  ) : null
-                }
-              />
-              <Bar dataKey="value" isAnimationActive={false} radius={[4, 4, 3, 3]} minPointSize={3}>
-                {daily.map((d) => (
-                  <Cell
-                    key={d.day}
-                    fill={!d.value ? '#609184' : d.value === max ? '#dafa8a' : '#94d3b6'}
-                  />
+  function dayFilter(day: number) {
+    if (!Number.isInteger(day) || day < 1 || day > days) return
+    const date = month + '-' + String(day).padStart(2, '0')
+    open({ from: date, to: date })
+  }
+  function chart() {
+    return (
+      <section className="panel chartPanel">
+        <div>
+          {analytics ? (
+            <div className="pair">
+              <h2>Spending trend</h2>
+              <div className="segments">
+                {['Cumulative', 'Daily'].map((label, i) => (
+                  <button
+                    key={label}
+                    aria-pressed={daily === !!i}
+                    className={daily === !!i ? 'on' : ''}
+                    onClick={() => setDaily(!!i)}
+                  >
+                    {label}
+                  </button>
                 ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+              </div>
+            </div>
+          ) : (
+            heading('Spending trend', 'Analytics', details)
+          )}
+          <div className="legend">
+            <span>
+              <i className="key" />
+              {thisLabel}
+            </span>
+            {hasPrior && (
+              <span>
+                <i className="key before" />
+                {priorLabel}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="graph">
+          {!hasPrior && !purchases.length && !refunds ? (
+            <p className="empty">Add an expense to see your spending trend.</p>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={trend}
+                throttledEvents={[]}
+                margin={{ top: 12, right: 12, left: hidden ? 12 : 0, bottom: 0 }}
+                onClick={(state) => {
+                  if (state.activeLabel != null) dayFilter(Number(state.activeLabel))
+                }}
+              >
+                <defs>
+                  <linearGradient id="wash" x1="0" x2="0" y1="0" y2="1">
+                    <stop stopColor="#31a67c" stopOpacity=".23" />
+                    <stop offset="1" stopColor="#31a67c" stopOpacity=".015" />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} stroke="var(--edge)" strokeDasharray="3 4" />
+                <XAxis
+                  dataKey="day"
+                  ticks={[1, 5, 10, 15, 20, 25, 30]}
+                  tickFormatter={(d) => (d === 1 ? thisLabel.slice(0, 3) + ' 1' : d)}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: 'var(--dim)', fontSize: 11 }}
+                  height={24}
+                  tickMargin={9}
+                />
+                <YAxis
+                  hide={hidden}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: 'var(--dim)', fontSize: 11 }}
+                  width={49}
+                  tickFormatter={(n) => '₹' + compact.format(n / 100)}
+                />
+                <Tooltip
+                  cursor={{ stroke: 'var(--dim)', strokeDasharray: '3 4' }}
+                  content={({ active, label }) => {
+                    const item = trend[Number(label) - 1]
+                    if (!active || !item) return null
+                    const a = daily ? item.daily : item.total,
+                      b = daily ? item.before : item.previous
+                    return (
+                      <div className="tip">
+                        {a != null && (
+                          <div>
+                            {thisLabel.slice(0, 3)} {label} · {fmt(a)}
+                          </div>
+                        )}
+                        {hasPrior && b != null && (
+                          <div>
+                            {priorLabel.slice(0, 3)} {label} · {fmt(b)}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  }}
+                />
+                {hasPrior && (
+                  <Area
+                    type="monotone"
+                    dataKey={daily ? 'before' : 'previous'}
+                    isAnimationActive={false}
+                    stroke="#a9b6af"
+                    strokeWidth={2}
+                    strokeDasharray="4 5"
+                    fill="none"
+                  />
+                )}
+                <Area
+                  type="monotone"
+                  dataKey={daily ? 'daily' : 'total'}
+                  isAnimationActive={false}
+                  stroke="var(--green)"
+                  strokeWidth={2.8}
+                  fill="url(#wash)"
+                  dot={({ cx, cy, index }) =>
+                    index === days - 1 ? (
+                      <g key={index}>
+                        <circle cx={cx} cy={cy} r={9} fill="#4caa8435" />
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r={5}
+                          fill="var(--green)"
+                          stroke="var(--paper)"
+                          strokeWidth={2}
+                        />
+                      </g>
+                    ) : (
+                      <g key={index} />
+                    )
+                  }
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          )}
         </div>
       </section>
-      <section className="panel breakdown">
-        <div className="sectionHead">
-          <h2>
+    )
+  }
+  const paid = (items: Entry[], m: Member) => net(items.filter((e) => e.payer === m.id))
+  const empty = <p className="empty">No purchases recorded this month.</p>
+  const note = refunds && (
+    <p className="muted note">
+      Totals and trends include refunds. Category, account and merchant breakdowns show purchases
+      before refunds.
+    </p>
+  )
+  if (!analytics) {
+    const amounts = members.map((m) => paid(rows, m))
+    const split = amounts.every((n) => n >= 0) && total > 0
+    let offset = 0
+    return (
+      <>
+        <div className="grid">
+          <section className="wallet">
+            <div className="flex kicker">
+              Household spending
+              <button aria-label={hidden ? 'Show amounts' : 'Hide amounts'} onClick={mask}>
+                {hidden ? <EyeOff /> : <Eye />}
+              </button>
+            </div>
+            <h2 className={total >= 10000000 || total <= -10000000 ? 'sum large' : 'sum'}>
+              {fmt(total)}
+            </h2>
+            <div className="compare flex">{compare(total, baseline.total)}</div>
+            <div className="split">
+              {split && (
+                <div className="splitbar">
+                  {amounts.map((amount, i) => (
+                    <i key={i} style={{ flex: amount }} />
+                  ))}
+                </div>
+              )}
+              <div className="pair">
+                {members.map((m, i) => (
+                  <button className="who" key={m.id} onClick={() => open({ payer: m.id })}>
+                    <Avatar member={m} alt={i > 0} />
+                    <div>
+                      <b>
+                        {m.name}{' '}
+                        {split && (
+                          <span>
+                            ·{' '}
+                            {i === 1 && amounts.length === 2
+                              ? 100 - percent(amounts[0], total)
+                              : percent(amounts[i], total)}
+                            %
+                          </span>
+                        )}
+                      </b>
+                      <strong>{fmt(amounts[i])}</strong>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+          {chart()}
+        </div>
+        <div className="grid low">
+          <section className="panel">
+            {heading('Recent transactions', 'View all', () => open())}
+            {list(rows.slice(0, 5))}
+          </section>
+          <section className="panel">
+            {heading('By category', 'Details', details)}
+            {!groups.length ? (
+              empty
+            ) : (
+              <>
+                <div className="mix">
+                  <div className="donut">
+                    <svg viewBox="0 0 120 120" aria-hidden>
+                      {groups.map(({ name, total }, i) => {
+                        const start = offset,
+                          span = (total / gross) * 100
+                        offset += span
+                        return (
+                          <circle
+                            key={name}
+                            cx="60"
+                            cy="60"
+                            r="50"
+                            pathLength="100"
+                            stroke={palette[i % palette.length]}
+                            strokeWidth="15"
+                            strokeDasharray={Math.max(0.1, span - 0.65) + ' 100'}
+                            strokeDashoffset={-start}
+                            fill="none"
+                          />
+                        )
+                      })}
+                    </svg>
+                    <div>
+                      <b>{purchases.length}</b>
+                      <small>{purchases.length === 1 ? 'payment' : 'payments'}</small>
+                    </div>
+                  </div>
+                  <div className="list">
+                    {groups.map(({ name, total }, i) => (
+                      <button
+                        key={name}
+                        className="item"
+                        onClick={() => open({ category: name, kind: 'Expense' })}
+                      >
+                        <i className="dot" style={{ background: palette[i % palette.length] }} />
+                        {name}
+                        <b>{fmt(total)}</b>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="insight">
+                  <Sparkles size={18} />
+                  <span>
+                    <b>{groups[0].name}</b> accounts for {percent(groups[0].total, gross)}% of your
+                    purchases this month.
+                  </span>
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+        {note}
+      </>
+    )
+  }
+  const merchants = groupPurchases(purchases, 'merchant').slice(0, 5)
+  const bars = by === 'category' ? groups : groupPurchases(purchases, 'account')
+  const max = Math.max(...current.daily.map(Math.abs))
+  function metric(label: string, value: string, detail: ReactNode) {
+    return (
+      <section className="panel">
+        <p>{label}</p>
+        <div className="big">{value}</div>
+        <small>{detail}</small>
+      </section>
+    )
+  }
+  return (
+    <>
+      <div className="metrics">
+        {metric('Total spent', fmt(total), compare(total, baseline.total))}
+        {metric('Daily average', fmt(Math.round(average)), compare(average, baseline.average))}
+        {metric(
+          'Payments',
+          String(purchases.length),
+          compare(purchases.length, baseline.purchases.length),
+        )}
+        {days < length
+          ? metric('Month-end estimate', fmt(Math.round(average * length)), 'At this daily pace')
+          : metric(
+              'Average payment',
+              purchases.length ? fmt(Math.round(gross / purchases.length)) : '—',
+              'Before refunds',
+            )}
+      </div>
+      <div className="grid analysis">
+        {chart()}
+        <section className="panel">
+          <div className="pair">
+            <h2>Who paid</h2>
             <select
               className="dimension"
-              aria-label="Group expenses by"
+              aria-label="Group payments by"
               value={by}
-              onChange={(e) => setBy(e.target.value)}
+              onChange={(e) => setBy(e.target.value === 'account' ? 'account' : 'category')}
             >
               <option value="category">By category</option>
               <option value="account">By account</option>
-              <option value="merchant">Top merchants</option>
             </select>
-          </h2>
-          <button aria-label="Browse expenses" onClick={() => open(by, '')}>
-            <ArrowRight />
-          </button>
-        </div>
-        {total ? (
-          <div className="breakBody">
-            <div className="donut" style={{ background: 'conic-gradient(' + fill + ')' }}>
-              <div>
-                <strong>{spend.length}</strong>expenses
-              </div>
-            </div>
-            <div className="legend">
-              {groups.map(([key, value], i) => (
-                <button key={i} onClick={() => open(by, i === 5 ? '' : key || '__missing')}>
-                  <i style={{ background: colors[i] }} />
-                  <span>
-                    {key || 'Unassigned'}
-                    {visits.has(key) ? ' · ' + visits.get(key) : ''}
-                  </span>
-                  <strong>{money(value)}</strong>
-                </button>
-              ))}
-            </div>
           </div>
-        ) : (
-          <div className="blank">Add a purchase to see the breakdown.</div>
-        )}
-        {net(rows) !== total && <small>Before refunds · {money(total)}</small>}
-      </section>
-    </div>
+          <div className="legend">
+            {members.map((m, i) => (
+              <span key={m.id}>
+                <i className="dot" style={{ background: i ? '#b49bde' : '#22916f' }} />
+                {m.name} · {fmt(paid(purchases, m))}
+              </span>
+            ))}
+          </div>
+          <div className="bars">
+            {bars.length
+              ? bars.map(({ name, items, total }) => (
+                  <button
+                    className="bar"
+                    key={name}
+                    onClick={() => open({ [by]: name || '__missing', kind: 'Expense' })}
+                  >
+                    <div className="barlabel">
+                      <span>{name || 'Unassigned'}</span>
+                      <b>{fmt(total)}</b>
+                    </div>
+                    <div className="stack" style={{ width: (100 * total) / bars[0].total + '%' }}>
+                      {members.map((m) => {
+                        const amount = paid(items, m)
+                        return (
+                          <i
+                            key={m.id}
+                            title={m.name + ' · ' + fmt(amount)}
+                            style={{ flex: amount }}
+                          />
+                        )
+                      })}
+                    </div>
+                  </button>
+                ))
+              : empty}
+          </div>
+        </section>
+      </div>
+      <div className="grid">
+        <section className="panel">
+          <h2>Spending calendar</h2>
+          <div className="heat">
+            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
+              <span key={d}>{d}</span>
+            ))}
+            {Array.from({ length }, (_, i) => {
+              const amount = current.daily[i],
+                ratio = amount ? Math.abs(amount) / max : 0
+              const tint = amount < 0 ? '#995236' : '#12795b'
+              return (
+                <button
+                  key={i}
+                  disabled={i >= days}
+                  title={i < days ? fmt(amount) : undefined}
+                  aria-label={thisLabel + ' ' + (i + 1)}
+                  style={{
+                    gridColumn: i === 0 ? current.offset + 1 : undefined,
+                    background: amount
+                      ? 'color-mix(in srgb, ' + tint + ' ' + (15 + 85 * ratio) + '%, #edf5ed)'
+                      : 'var(--soft)',
+                    color: amount ? (ratio > 0.45 ? 'white' : '#183c33') : undefined,
+                  }}
+                  onClick={() => dayFilter(i + 1)}
+                >
+                  {i + 1}
+                </button>
+              )
+            })}
+          </div>
+          <small>
+            Deeper greens mean more spent.{refunds && ' Brown marks net refunds.'} Select a day to
+            see transactions.
+          </small>
+        </section>
+        <section className="panel">
+          {heading('Frequent merchants', 'All payments', () => open({ kind: 'Expense' }))}
+          {merchants.length
+            ? merchants.map(({ name, items, total }) => (
+                <button
+                  key={name}
+                  className="row"
+                  onClick={() => open({ merchant: name, kind: 'Expense' })}
+                >
+                  <MerchantIcon {...items[0]} />
+                  <span className="label">
+                    <span>{name}</span>
+                    <small>
+                      {items.length} {items.length === 1 ? 'payment' : 'payments'} ·{' '}
+                      {fmt(Math.round(total / items.length))} average
+                    </small>
+                  </span>
+                  <b>{fmt(total)}</b>
+                </button>
+              ))
+            : empty}
+        </section>
+      </div>
+      {note}
+    </>
   )
 }
