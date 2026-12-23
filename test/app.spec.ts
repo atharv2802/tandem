@@ -39,7 +39,7 @@ test('shared household on a phone', async ({ page }) => {
   expect(content).toContain('TXN11223344')
   await button('Settings').click()
   await expect(page.locator('.rule')).toContainText('Test kitchen')
-  await button('Forget').click()
+  await button('Forget Test kitchen').click()
   await expect(page.locator('.rule')).toHaveCount(0)
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await button('Light mode').click()
@@ -306,4 +306,33 @@ test('the maker signs the page above the phone navigation', async ({ page }) => 
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   const [link, nav] = [await maker.boundingBox(), await page.locator('nav').boundingBox()]
   expect(link!.y + link!.height).toBeLessThan(nav!.y)
+})
+test('a long list of remembered merchants scrolls and can be searched', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto('/')
+  await expect(page.locator('.wallet')).toBeVisible()
+  await page.evaluate(async () => {
+    for (let i = 10; i < 30; i++) {
+      const item = {
+        merchant: 'Stall ' + i,
+        amount: 100,
+        paid_at: '2020-02-02T10:00',
+        category: i === 17 ? 'Fuel' : 'Food',
+        account: 'Cash',
+        kind: 'Expense',
+      }
+      const body = JSON.stringify({ user: 0, name: 'save_entry', args: { item, remember: true } })
+      await fetch('/demo', { method: 'POST', headers: { 'X-Tandem-Demo': '1' }, body })
+    }
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const list = page.locator('.rules')
+  expect((await list.boundingBox())!.height).toBeLessThanOrEqual(312)
+  await list.getByText('Stall 29').scrollIntoViewIfNeeded()
+  await expect(list.getByText('Stall 29')).toBeInViewport()
+  await page.getByLabel('Search remembered merchants').fill('fuel')
+  await expect(page.locator('.rule')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Forget Stall 17' }).click()
+  await expect(page.getByText('No matches.')).toBeVisible()
 })

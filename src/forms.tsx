@@ -524,6 +524,12 @@ export function Preferences({
   const [secret, setSecret] = useState(''),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false)
+  const [find, setFind] = useState('')
+  const rules = data.rules
+    .filter((r) =>
+      `${r.name} ${r.label} ${r.category}`.toLowerCase().includes(find.trim().toLowerCase()),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name))
   async function perform(name: string, args: Record<string, unknown>, success: string) {
     setBusy(true)
     try {
@@ -647,26 +653,48 @@ export function Preferences({
         <UPISetup />
       </section>
       <section className="panel">
-        <h2>Remembered merchants</h2>
+        <div className="sectionHead">
+          <h2>Remembered merchants</h2>
+          {data.rules.length > 0 && <span className="muted">{data.rules.length}</span>}
+        </div>
         <p>These corrections apply to future matches for both of you.</p>
-        {data.rules.length === 0 && <small>No saved corrections yet.</small>}
-        {data.rules.map((r) => (
-          <div key={r.label} className="rule">
-            <div>
-              {r.label} → {r.name}
-              <small>{r.category}</small>
-            </div>
-            <button
-              className="danger"
-              disabled={busy}
-              onClick={() =>
-                perform('forget_merchant', { original_label: r.label }, 'Correction removed')
-              }
-            >
-              Forget
-            </button>
+        {data.rules.length > 5 && (
+          <input
+            type="search"
+            aria-label="Search remembered merchants"
+            placeholder="Search by name or category"
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+          />
+        )}
+        {rules.length === 0 && (
+          <small>{data.rules.length ? 'No matches.' : 'No saved corrections yet.'}</small>
+        )}
+        {rules.length > 0 && (
+          <div className="rules" tabIndex={0} role="group" aria-label="Remembered merchants">
+            {rules.map((r) => (
+              <div key={r.label} className="rule">
+                <div>
+                  {r.name}
+                  <small>
+                    {r.category}
+                    {r.label !== r.name.toLowerCase() && ` · Printed as “${r.label}”`}
+                  </small>
+                </div>
+                <button
+                  className="danger"
+                  aria-label={'Forget ' + r.name}
+                  disabled={busy}
+                  onClick={() =>
+                    perform('forget_merchant', { original_label: r.label }, 'Correction removed')
+                  }
+                >
+                  Forget
+                </button>
+              </div>
+            ))}
           </div>
-        ))}
+        )}
       </section>
       <section className="panel">
         <h2>{demo ? 'Demo household' : 'Your session'}</h2>

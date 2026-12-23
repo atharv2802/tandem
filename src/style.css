@@ -1449,9 +1449,24 @@ dialog .remember {
 .notice {
   z-index: 14;
 }
-.rule {
+/* Rows are usually 57px, so the last one is cut in half and shows there is more. */
+.rules {
+  max-height: 312px;
+  overflow-y: auto;
+  margin-right: -14px;
+  padding-right: 14px;
+  scrollbar-width: thin;
   border-top: 1px solid var(--edge);
-  padding-top: 13px;
+}
+.rule {
+  padding: 11px 0;
+}
+.settings .rule button {
+  flex-shrink: 0;
+  overflow-wrap: normal;
+}
+.rule + .rule {
+  border-top: 1px solid var(--edge);
 }
 .settings {
   margin-top: 0;
