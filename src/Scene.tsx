@@ -86,7 +86,7 @@ const sparks = Array.from({ length: 90 }, () => [
   0.5 + random() ** 3 * 1.5,
 ])
 
-/* Shooting stars at night and paper planes by day. */
+/* Shooting stars. */
 const Meteors = () => (
   <div className="meteors">
     {[0, 1, 2, 3, 4].map((i) => (
@@ -574,8 +574,7 @@ export default function Scene({
       style={{ '--stop': stop, '--progress': progress } as React.CSSProperties}
       aria-hidden
     >
-      <div className="sky night" />
-      <div className="sky day" />
+      <div className="sky" />
       <svg className="stars">
         <radialGradient id="ember">
           <stop stopOpacity=".55" />
@@ -586,16 +585,10 @@ export default function Scene({
         ))}
       </svg>
       <Meteors />
-      <div className="orbit">
-        <svg className="moon" viewBox="-60 -60 120 120">
-          <circle className="halo" r="58" />
-          <path d="M8-29a30 30 0 1 0 21 38A25 25 0 0 1 8-29Z" />
-        </svg>
-        <svg className="sun" viewBox="-60 -60 120 120">
-          <circle className="halo" r="58" />
-          <circle r="25" />
-        </svg>
-      </div>
+      <svg className="sun" viewBox="-60 -60 120 120">
+        <circle className="halo" r="58" />
+        <circle r="25" />
+      </svg>
       <div className="lane">
         <svg className="whale" viewBox="0 0 190 110">
           <path

@@ -1,12 +1,14 @@
-/* The road behind every page. Colours live here so light mode is simply daytime. */
+/* The road behind every page. The sun is always about to set, as in Trellis and Lantern. */
 .world {
   --head: 78px;
   --h: 344px;
+  --dusk: 100%; /* lower on Home, where words stand in the sky */
   position: relative;
   min-height: 100dvh;
 }
 .world[data-page='Home'] {
   --h: 486px;
+  --dusk: 115%;
 }
 .world > .mast,
 .world > main {
@@ -17,19 +19,19 @@
   z-index: 2;
 }
 .scene {
-  --far: #aecbd0;
-  --mid: #a5cdb8;
-  --near: #84b99c;
-  --turf: #a3cf9f;
-  --mist: #fff6dccc;
-  --wood: #8f6748;
-  --prop: #fff;
-  --propDark: #cfdccb;
-  --string: #55716a;
-  --glow: transparent;
-  --star: transparent;
-  --hide: #7fb0c9;
-  --under: #e8f4f2;
+  --far: #6a4a7c;
+  --mid: #4d3a66;
+  --near: #1f4d48;
+  --turf: #24594f;
+  --mist: #ffb07a2e;
+  --wood: #8a6450;
+  --prop: #4a3a63;
+  --propDark: #35264d;
+  --string: #d9c2d6;
+  --glow: #ffc65c;
+  --star: #e9fbff;
+  --hide: #5d74b4;
+  --under: #a9c2ea;
   position: absolute;
   inset: 0 0 auto;
   height: var(--h);
@@ -37,21 +39,6 @@
   pointer-events: none;
   user-select: none;
   contain: strict;
-}
-[data-theme='dark'] .scene {
-  --far: #4d568f;
-  --mid: #2f4576;
-  --near: #14314a;
-  --turf: #1d463c;
-  --mist: #7fa9d930;
-  --wood: #8a6450;
-  --prop: #29495a;
-  --propDark: #132c3a;
-  --string: #a7bfd0;
-  --glow: #ffc65c;
-  --star: #e9fbff;
-  --hide: #5d74b4;
-  --under: #a9c2ea;
 }
 .scene > *,
 .range svg,
@@ -66,15 +53,8 @@
   width: 100%;
   height: 100%;
 }
-.sky.night {
-  background: linear-gradient(#0a1030, #1b2a5e 38%, #514f9b 66%, #4d9ea6 92%);
-}
-.sky.day {
-  background: linear-gradient(#a9d9ea, #d9eee6 45%, #ffeec2 85%);
-}
-[data-theme='dark'] .sky.day,
-[data-theme='light'] :is(.stars, .constellation) {
-  opacity: 0;
+.sky {
+  background: linear-gradient(#23265c, #7d4a86 40%, #e98263 70%, #ffc27a 92%) 0 0 / 100% var(--dusk);
 }
 .stars circle {
   fill: var(--star);
@@ -87,38 +67,18 @@
   margin: auto;
 }
 
-/* Sun and moon share a wheel. Changing theme turns it. */
-.orbit {
+/* The sun is on its way down. */
+.sun {
   left: 57%;
   top: 118px;
-  width: 0;
-  height: 1000px;
-  transform-origin: 0 500px;
-}
-[data-theme='light'] .orbit {
-  transform: rotate(180deg);
-}
-.orbit svg {
-  position: absolute;
   width: 148px;
-  left: -74px;
-  top: -74px;
-}
-.orbit .sun {
-  top: auto;
-  bottom: -74px;
-}
-.moon path {
-  fill: #eafff5;
-}
-.moon .halo {
-  fill: #a9e8ff1f;
+  translate: -50% -50%;
 }
 .sun circle {
-  fill: #ffd772;
+  fill: #ffd08a;
 }
 .sun .halo {
-  fill: #fff4c670;
+  fill: #ffe0b526;
 }
 
 .whale {
@@ -376,18 +336,12 @@
   font: 800 17px 'Manrope Variable';
   fill: var(--star);
 }
-[data-theme='light'] .zed {
-  fill: #35564b;
-}
 
 /* Things along the road */
 .tyre {
   fill: none;
-  stroke: #1d2738;
-  stroke-width: 5;
-}
-[data-theme='dark'] .tyre {
   stroke: #dfe9f5;
+  stroke-width: 5;
 }
 .spokes {
   stroke: #93a7bd;
@@ -490,9 +444,6 @@
   stroke: #c9f4ff;
   stroke-width: 4;
   stroke-linejoin: round;
-}
-[data-theme='light'] .jar {
-  stroke: #5b93a5;
 }
 .glass.inside {
   opacity: 0.22;
@@ -845,7 +796,7 @@
     top: 194px;
     right: 22px;
   }
-  .orbit {
+  .sun {
     left: 41%;
     top: 96px;
   }
@@ -867,18 +818,12 @@
   }
   .world[data-page='Home'] {
     --h: 506px;
+    --dusk: 128%;
   }
-  .orbit {
+  .sun {
     left: 53%;
     top: 40px;
-  }
-  .orbit svg {
     width: 96px;
-    left: -48px;
-    top: -48px;
-  }
-  .orbit .sun {
-    bottom: -48px;
   }
   .whale,
   .open .whale {
@@ -970,14 +915,6 @@
   .actors,
   .parked {
     transition: opacity 0.3s;
-  }
-  .orbit {
-    transition: transform 1.2s cubic-bezier(0.5, 0, 0.2, 1.1);
-  }
-  .sky.day,
-  .stars,
-  .constellation {
-    transition: opacity 0.9s;
   }
   .scene :is(.range, path) {
     transition-property: transform, fill, stroke;
@@ -1151,9 +1088,6 @@
   position: absolute;
   inset: 0;
 }
-[data-theme='light'] .field {
-  display: none;
-}
 .meteors i,
 .mote {
   position: absolute;
@@ -1197,14 +1131,6 @@
   --every: 23s;
   --wait: 12s;
 }
-[data-theme='light'] .meteors i {
-  left: 100%;
-  width: 24px;
-  height: 17px;
-  border-radius: 0;
-  background: color-mix(in srgb, var(--green) 38%, #fff);
-  clip-path: polygon(0 48%, 100% 0, 70% 100%, 47% 66%, 40% 92%, 34% 58%);
-}
 .mote {
   bottom: var(--y);
   left: var(--x);
@@ -1213,13 +1139,6 @@
   border-radius: 50%;
   background: #ffe79a;
   box-shadow: 0 0 12px 3px #ffd45e8c;
-}
-[data-theme='light'] .mote {
-  width: 11px;
-  height: 7px;
-  border-radius: 80% 0;
-  background: #ee9fb0;
-  box-shadow: none;
 }
 .mote:nth-of-type(1) {
   --x: 3%;
@@ -1289,10 +1208,6 @@
   .meteors i {
     animation: meteor var(--every) var(--wait) linear infinite;
   }
-  [data-theme='light'] .meteors i {
-    animation-name: glide;
-    animation-duration: calc(var(--every) * 2.4);
-  }
   .mote {
     animation: wander var(--every) var(--wait) ease-in-out infinite;
   }
@@ -1328,25 +1243,6 @@
   100% {
     opacity: 0;
     transform: rotate(-28deg) translateX(-640px);
-  }
-}
-@keyframes glide {
-  0% {
-    opacity: 0.9;
-    transform: none;
-  }
-  25% {
-    transform: translate(-28vw, 26px) rotate(-7deg);
-  }
-  50% {
-    transform: translate(-55vw, -14px) rotate(5deg);
-  }
-  75% {
-    transform: translate(-82vw, 20px) rotate(-6deg);
-  }
-  100% {
-    opacity: 0.9;
-    transform: translate(calc(-100vw - 40px), -10px);
   }
 }
 @keyframes wander {

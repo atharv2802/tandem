@@ -2,22 +2,19 @@
 * {
   box-sizing: border-box;
 }
-html[data-theme='dark'] {
+html {
   color-scheme: dark;
-}
-html[data-theme='light'] {
-  color-scheme: light;
 }
 body {
   margin: 0;
-  --paper: #fff;
-  --ink: #172722;
-  --dim: #6e7975;
-  --edge: #e4e9e6;
-  --soft: #f3f5f3;
-  --pg: #f6f8f5;
-  --green: #09684f;
-  --mint: #e2f4e9;
+  --paper: #182520;
+  --ink: #edfaf4;
+  --dim: #a4b7ad;
+  --edge: #30443a;
+  --soft: #22362d;
+  --pg: #101916;
+  --green: #81dab9;
+  --mint: #213f32;
   --curve: 21px;
   color: var(--ink);
   font:
@@ -28,16 +25,6 @@ body {
 }
 body {
   background: var(--pg);
-}
-[data-theme='dark'] body {
-  --pg: #101916;
-  --paper: #182520;
-  --ink: #edfaf4;
-  --dim: #a4b7ad;
-  --edge: #30443a;
-  --soft: #22362d;
-  --green: #81dab9;
-  --mint: #213f32;
 }
 h1,
 h2,
@@ -195,11 +182,6 @@ button svg {
 .right {
   gap: 17px;
 }
-.line {
-  width: 1px;
-  height: 23px;
-  background: var(--edge);
-}
 .av {
   display: inline-grid;
   place-items: center;
@@ -263,14 +245,14 @@ button svg {
   cursor: default;
 }
 .btn {
-  background: #105b46;
-  border-color: #105b46;
-  color: white;
+  background: var(--green);
+  border-color: transparent;
+  color: #0c382d;
   padding: 0 18px;
 }
 .btn:hover {
-  color: white;
-  background: #094735;
+  color: #0c382d;
+  background: #a1eacd;
 }
 .grid {
   display: grid;
@@ -300,15 +282,6 @@ button svg {
   flex-direction: column;
   min-height: calc(var(--h) - var(--head) - 100px);
   padding: 4px 0 52px;
-}
-[data-theme='dark'] .btn {
-  background: var(--green);
-  border-color: transparent;
-  color: #0c382d;
-}
-[data-theme='dark'] .btn:hover {
-  color: #0c382d;
-  background: #a1eacd;
 }
 .kicker {
   font-size: 15px;
@@ -917,9 +890,6 @@ dialog::backdrop {
   .right {
     gap: 11px;
   }
-  .right .line {
-    display: none;
-  }
   .row .type {
     display: none;
   }
@@ -1064,9 +1034,6 @@ dialog::backdrop {
   }
   .word img {
     width: 34px;
-  }
-  .right .theme {
-    display: flex;
   }
   .nav {
     position: fixed;
@@ -1375,9 +1342,6 @@ input[type='checkbox'] {
   overflow-wrap: anywhere;
 }
 body {
-  --danger: #b34a35;
-}
-[data-theme='dark'] body {
   --danger: #ffac93;
 }
 main.shell {
@@ -1389,10 +1353,6 @@ main.shell {
 button:disabled {
   opacity: 0.55;
   cursor: default;
-}
-button.theme {
-  width: 32px;
-  height: 32px;
 }
 .month .date {
   position: relative;
@@ -1804,8 +1764,7 @@ dialog .remember {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .nav .on svg,
-  .theme svg {
+  .nav .on svg {
     animation: settle 320ms ease-out;
   }
   .splitbar,
