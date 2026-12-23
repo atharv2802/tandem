@@ -201,7 +201,9 @@ function UPISetup() {
         <li>
           <strong>Read the receipt</strong>
           Add <b>Take Screenshot</b>, then <b>Extract Text from Image</b>. Select the screenshot as
-          the image.
+          the image. Add <b>Base64 Encode</b> next. Tap its input, choose <b>Select Variable</b>
+          and select <b>Screenshot</b> from <b>Take Screenshot</b>. Expand the action and set
+          <b> Line Breaks</b> to <b>None</b>.
         </li>
         <li>
           <strong>Connect to Tandem</strong>
@@ -215,10 +217,11 @@ function UPISetup() {
           </p>
         </li>
         <li>
-          <strong>Send the extracted text</strong>
+          <strong>Send both fields</strong>
           Choose <b>Request Body → JSON → Add new field → Text</b>. Name it{' '}
           <code>receipt_text</code>. Tap the value, choose <b>Select Variable</b> and tap the output
-          of <b>Extract Text from Image</b>.
+          of <b>Extract Text from Image</b>. Add a second <b>Text</b> field named{' '}
+          <code>receipt_image</code>. Select the output of <b>Base64 Encode</b> as its value.
         </li>
         <li>
           <strong>Show the result</strong>
@@ -235,14 +238,16 @@ function UPISetup() {
       <p>
         <b>First capture.</b> Keep the success heading, amount, date, time and reference visible.
         Press and hold the Action Button once. Allow the requested permissions and check the
-        notification. If the receipt shows only the last four digits next to the payment time, check
+        notification before locking your phone. Tandem can check the category in the background
+        after saving. If the receipt shows only the last four digits next to the payment time, check
         the amount and choose the account in <b>Needs review</b>. For receipts without a year, use a
         payment from today or yesterday in India.
       </p>
       <p>
-        <b>Privacy.</b> Only capture the receipt. Never capture a PIN, OTP or sign-in screen.
-        Supabase processes the full extracted text in memory. Cloudflare AI may receive a filtered
-        payee name or description, including a personal name.
+        <b>Privacy.</b> Only capture a completed payment. Hide notifications and never capture a
+        PIN, OTP or sign-in screen. Supabase receives the screenshot and extracted text. Tandem may
+        send both to Cloudflare AI to check payment details and suggest a category. Tandem saves the
+        expense without storing the screenshot or raw text.
       </p>
     </details>
   )

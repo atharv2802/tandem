@@ -34,6 +34,10 @@ const calls = {
   forget_merchant: ['$1', ['original_label']],
   save_profile: ['$1,$2::text[]', ['display_name', 'labels']],
   record_upi: ['$1,$2::jsonb,$3', ['credential', 'receipt', 'try_ai']],
+  apply_vision: [
+    '$1,$2,$3,$4,$5',
+    ['credential', 'entry_id', 'source_label', 'recipient', 'suggestion'],
+  ],
   record_expense: ['$1,$2::jsonb', ['credential', 'receipt']],
 }
 export function invoke(db, user, name, args = {}, role = 'authenticated') {

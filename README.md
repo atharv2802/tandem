@@ -59,7 +59,7 @@ npm run build
 npx wrangler pages deploy dist --project-name tandem --branch main
 ```
 
-Pages publishes the built site and the category function. The AI binding lives in [wrangler.jsonc](wrangler.jsonc). Configure the same random secret named `TANDEM_CATEGORY_KEY` in the Supabase Edge Function secrets and Cloudflare Pages production secrets. Keep it out of the browser and phones. When deploying to another domain, update the category endpoint in [the Edge Function](supabase/functions/record-expense/index.ts) before deploying it. The website has a public sign-in screen. Database access requires a signed-in household member. For a new deployment address, adjust the auth site URL in supabase/config.toml, check the config diff, and push only the intended auth changes.
+Pages publishes the built site, the category function, and the vision function. Enable Llama 3.2 11B Vision Instruct in Workers AI for the same account. The AI binding lives in [wrangler.jsonc](wrangler.jsonc). Configure the same random secret named `TANDEM_CATEGORY_KEY` in the Supabase Edge Function secrets and Cloudflare Pages production secrets. Keep it out of the browser and phones. When deploying to another domain, update the category endpoint in [the Edge Function](supabase/functions/record-expense/index.ts) before deploying it. The website has a public sign-in screen. Database access requires a signed-in household member. For a new deployment address, adjust the auth site URL in supabase/config.toml, check the config diff, and push only the intended auth changes.
 
 ## Pair each iPhone
 
@@ -67,13 +67,13 @@ Sign in to [Tandem](https://tandem-31s.pages.dev/) with the payer’s own accoun
 
 1. In **Shortcuts**, tap **+** and name the shortcut **Save to Tandem**. Add **Get Current App** and **If**. Set **Current App is** to your UPI app. For multiple apps, add one condition per app and select **Any**.
 2. Place steps 3 to 6 inside **If**. Remove **Otherwise** to do nothing outside your selected apps. To launch a preferred app instead, add **Open App** inside **Otherwise**.
-3. Add **Take Screenshot**, then **Extract Text from Image**. Select the screenshot as the input.
+3. Add **Take Screenshot**, then **Extract Text from Image**. Select the screenshot as the input. Add **Base64 Encode** and select the original **Screenshot** variable as its input. Expand the action and set **Line Breaks** to **None**.
 4. Copy the **Upload address** from Tandem. Add **Get Contents of URL**, paste the address and set the method to **POST**. Under **Headers**, add `Authorization`. In Tandem, tap **Create token → Copy header**. Paste the complete value into the header. It includes `Bearer` and is shown only once. Keep the token and configured shortcut private.
-5. Set **Request Body** to **JSON**. Add one **Text** field named `receipt_text`. Tap its value, choose **Select Variable** and select the output of **Extract Text from Image**.
+5. Set **Request Body** to **JSON**. Add two **Text** fields. Use **Select Variable** to set `receipt_text` to the output of **Extract Text from Image** and `receipt_image` to the output of **Base64 Encode**.
 6. Add **Get Dictionary Value**. Use `message` as the key and the output of **Get Contents of URL** as the dictionary. Add **Show Notification** with that dictionary value as the text.
 7. Save the shortcut. In iPhone **Settings → Action Button**, swipe to **Shortcut**, tap **Choose a Shortcut** and select **Save to Tandem**.
 
-Never capture a PIN, OTP, or sign-in screen. After the payment succeeds, press and hold the Action Button on the receipt. Allow the requested permissions and check the notification against **Transactions**.
+Hide notifications. Never capture a PIN, OTP, or sign-in screen. After the payment succeeds, press and hold the Action Button on the receipt. Allow the requested permissions and check the notification against **Transactions**.
 
 If the screen shows **Paid Successfully** with a date, time, and four reference digits, you can capture it without expanding the details. Tandem accepts dates without a year for today and yesterday in India. Check the amount, merchant, and account in **Needs review**. For older payments, open a receipt that includes the year and full reference.
 
@@ -83,11 +83,13 @@ The phone token identifies the payer. If two accounts share a bank, the shortcut
 
 ### What leaves the phone
 
-Supabase receives the full extracted text, which may include sender details and other text visible on screen. Capture only the receipt. The Edge Function authenticates the phone before reading the body, limits requests to 16 KiB and processes text in memory. Tandem does not log the body or store it in the ledger. The database receives structured transaction fields, including the payee, bank label, and full reference or its last four digits.
+Supabase receives the screenshot and extracted text. Both can include names, account details, and notifications. The Edge Function authenticates the phone before reading the upload. It accepts PNG or JPEG screenshots, up to 5 MiB for the whole JSON request and 16 KiB for the extracted text. For a large screenshot, add **Convert Image** to JPEG before **Base64 Encode**. Use the original screenshot for text extraction.
 
-The parser requires evidence of a successful outgoing payment, one amount, a payment timestamp, and a labelled UPI reference. Compact captures skip AI classification. It checks amount words when present. Numeric dates use day first or ISO format. The parser rejects unsupported or conflicting details. Use manual entry in those cases. Verify the first few receipts from each app against payment history.
+Tandem may send both inputs to Cloudflare Workers AI. Tandem processes them in memory and stores only structured expense details. To send text alone, omit `receipt_image`. In that mode, Cloudflare may receive a filtered payee name or description.
 
-For unfamiliar merchants, Cloudflare Workers AI may receive a filtered recipient name or description, which can include a personal name. It can suggest a category or select a name that appears in the text. It cannot set the amount, reference, date, account or payer. Uncertain suggestions and model failures send otherwise valid expenses to Review. Saved merchant corrections still take priority.
+Tandem checks the outgoing payment status, amount, date, time, and reference. It ignores bank branding in the footer. On some layouts it asks vision to locate fields before saving. If the details conflict or remain unclear, check the notification and use manual entry.
+
+Wait for the save notification before locking the phone. For an uncategorized payment, Tandem can check the payee and suggest a category in the background. AI cannot change the amount, reference, date, time, account, or payer of a saved expense. If the check fails, the expense stays in **Needs review**. Your corrections take priority.
 
 ## Verify
 

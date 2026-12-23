@@ -53,7 +53,14 @@ function parseAmount(value: string, spelled?: string) {
   return (rupees * 100 + paise) / 100
 }
 
-function parseStamp(stamp: string) {
+const months =
+  'january february march april may june july august september october november december'.split(' ')
+function monthNumber(name: string) {
+  const text = name.toLowerCase()
+  return months.findIndex((v) => v === text || v.slice(0, 3) === text) + 1
+}
+
+export function parseStamp(stamp: string) {
   const clock = /(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]m)?/i.exec(stamp)
   const parts =
     /\b(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})[ /-]([a-z]{3,9}|\d{1,2})[ ,/-]+(\d{4}))\b/i.exec(stamp)
@@ -61,13 +68,8 @@ function parseStamp(stamp: string) {
   const [, h, m, s, period] = clock
   const year = Number(parts[1] ?? parts[6]),
     day = Number(parts[3] ?? parts[4])
-  const monthText = (parts[2] ?? parts[5]).toLowerCase()
-  const months =
-    'january february march april may june july august september october november december'.split(
-      ' ',
-    )
-  const month =
-    Number(monthText) || months.findIndex((v) => v === monthText || v.slice(0, 3) === monthText) + 1
+  const monthText = parts[2] ?? parts[5]
+  const month = Number(monthText) || monthNumber(monthText)
   if (
     (period ? +h < 1 || +h > 12 : +h > 23) ||
     +m > 59 ||
@@ -108,6 +110,47 @@ function summaryMerchant(details: string) {
   return safePayee(name) ? name : ''
 }
 
+export function normalizeDate(text: string) {
+  return text.replace(
+    /\b(\d{1,2})(?:st|nd|rd|th)? ([a-z]{3,9}) (\d{2}|\d{4})\b/gi,
+    (match, day, month, year) =>
+      monthNumber(month) ? day + ' ' + month + ' ' + (year.length === 2 ? '20' : '') + year : match,
+  )
+}
+
+// A debit line sometimes repeats the amount with the rupee sign read as a dot.
+// Only merge an exact pair on opposite sides of the debit heading.
+function paymentFields(text: string) {
+  let input = normalizeDate(text)
+    .replace(/^(?:date & time|transaction date) *:?\n/gim, '')
+    .replace(/(\d{1,2} [a-z]{3,9} \d{4}),\n(?=\d{1,2}:)/gi, '$1, ')
+    .replace(/^Transaction ID(?=[ :.\n]+\d{12}\b)/gim, 'UPI Transaction ID')
+    .replace(/^Bank A\/c *: */gim, '')
+  if (
+    /^Paid$/im.test(input) &&
+    /^Banking Name *:?\n/im.test(input) &&
+    !/^Paid to\b/im.test(input)
+  ) {
+    input = input
+      .replace(/^Paid$/im, 'Payment successful')
+      .replace(/^Banking Name *:?\n/im, 'Paid to\n')
+      .replace(/^R(?=\d[\d,]*\.\d{2}$)/gim, '₹')
+  }
+  const debit = input.search(/^Debited from\b/im)
+  const amounts = [...input.matchAll(/^[₹·•] *(\d[\d,.]*)$/gm)]
+  if (
+    amounts.length === 2 &&
+    amounts[0].index < debit &&
+    amounts[1].index > debit &&
+    amounts[0][1] === amounts[1][1] &&
+    /^Paid to\b/im.test(input)
+  ) {
+    input = input.slice(0, amounts[1].index) + input.slice(amounts[1].index + amounts[1][0].length)
+    input = input.replace(/^[·•](?= *\d[\d,.]*$)/m, '₹')
+  }
+  return input
+}
+
 // Accept raw OCR and the earlier pre-filtered text. Drop all unrelated lines.
 // A status or payment identifier hidden in a footer must not override conflicting evidence.
 export function parseUPI(text: string, now = new Date()) {
@@ -131,7 +174,7 @@ export function parseUPI(text: string, now = new Date()) {
     .join('\n')
   if (
     !raw ||
-    /\b(?:pending|processing|failed|declined|received|refunded|reversed|cancelled|canceled|unsuccessful|credited|refund|in progress|awaiting|collect request|payment request|requested money|request received|otp|pin|passcode|password|not\s+(?:(?:transaction|payment)\s+)?(?:success(?:ful)?|paid|completed)|did not go through)\b/i.test(
+    /\b(?:pending|processing|failed|declined|received|refunded|reversed|cancelled|canceled|unsuccessful|credited|refund|in progress|awaiting|collect request|payment request|requested money|request received|otp|pin|passcode|password|sign in|log in|login|verification code|one.time password|not\s+(?:(?:transaction|payment)\s+)?(?:success(?:ful)?|paid|completed)|did not go through)\b/i.test(
       raw,
     )
   )
@@ -155,12 +198,11 @@ export function parseUPI(text: string, now = new Date()) {
     summaryName = summaryMerchant(raw.slice(summary.index + header.length))
     normalized = raw
       .replace(header, 'Amount: ' + value + '\nPaid Successfully\n' + stamp)
-      .replace(/^Bank A\/c *: */gim, '')
       // The copy icon can be read as a separate letter after three groups.
       .replace(/^(UPI Reference No\.?\n\d{4} \d{4} \d{4}) [I|]$/gim, '$1')
   }
   // Some apps print the amount and recipient together. Isolate the amount before matching.
-  const input = normalized
+  const input = paymentFields(normalized)
     .replace(/^((?:transaction|payment) successful) (?=\d{1,2}:)/gim, '$1\n')
     .replace(/^UPI transaction details:?$/gim, 'Transaction details')
     .replace(/^(?:payment|transaction) status *: *success(?:ful)?$/gim, 'Transaction successful')
@@ -196,16 +238,20 @@ export function parseUPI(text: string, now = new Date()) {
   }
   // A partner bank in the footer can appear alongside the actual account.
   const accounts = maskedBanks.length ? maskedBanks : banks
-  const bank = accounts.length === 1 && (!summary || maskedBanks.length) ? accounts[0] : ''
+  const bank =
+    accounts.length === 1 && (maskedBanks.length || (!summary && !/^Powered by\b/im.test(input)))
+      ? accounts[0]
+      : ''
   const { success, reference, stamp, payee = '', hint = '' } = fields
   if (!success)
     return {
       error: 'Could not read the success heading. Keep it visible with the payment details.',
     }
   if (!reference && !summary) return referenceError
-  if (!fields.amount) return amountError
+  if (!fields.amount) return { ...amountError, locate: true }
   // Do not combine the phone's status-bar clock with an unrelated date below it.
-  if (!stamp || /^\d{1,2}:\d{2}\n\d{1,2}[ /-]/.test(input)) return stampError
+  if (!stamp) return { ...stampError, locate: true }
+  if (/^\d{1,2}:\d{2}\n\d{1,2}[ /-]/.test(input)) return stampError
   const amount = parseAmount(fields.amount, fields.words)
   const paid = parseStamp(stamp)
   if (!paid) return stampError
@@ -213,7 +259,9 @@ export function parseUPI(text: string, now = new Date()) {
   // Reject additional or partially read monetary evidence, even on an unrecognised line.
   const remainder = input.replace(receiptPattern, '')
   if (
-    /(?:₹|\bINR\b|\bRs\.?)\s*[\d.,]|^(?:amount|you paid|rupees?)/im.test(remainder) ||
+    /(?:₹|\bINR\b|\bRs\.?)\s*[\d.,]|^(?:amount|you paid|rupees?|[·•] *\d|R\d+\.\d{2}$)/im.test(
+      remainder,
+    ) ||
     /(?:₹|\bINR\b|\bRs\.?)\s*[\d.,]/i.test(payee)
   )
     return amountError

@@ -1,5 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0'
 import { handleReceipt } from './receipt.ts'
+import type { Vision } from './vision.ts'
+declare const EdgeRuntime: { waitUntil(task: Promise<void>): void }
 const db = createClient(
   Deno.env.get('SUPABASE_URL')!,
   JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS')!).default,
@@ -22,6 +24,27 @@ async function classify(merchant: string, extract = false) {
   if (response.ok) return await response.text()
 }
 
+const vision: Vision = {
+  classify,
+  waitUntil: (task) => EdgeRuntime.waitUntil(task),
+  async read(text, image) {
+    const key = Deno.env.get('TANDEM_CATEGORY_KEY')
+    if (!key) return
+    const response = await fetch('https://tandem-31s.pages.dev/api/vision', {
+      method: 'POST',
+      redirect: 'error',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, image }),
+      signal: AbortSignal.timeout(20000),
+    })
+    if (response.status === 200) return response.json()
+  },
+  async apply(args) {
+    const { error } = await db.rpc('apply_vision', args)
+    if (error) throw error
+  },
+}
+
 Deno.serve((request) =>
   handleReceipt(
     request,
@@ -41,5 +64,6 @@ Deno.serve((request) =>
       if (error) throw error
       return data === true
     },
+    vision,
   ),
 )

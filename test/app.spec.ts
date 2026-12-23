@@ -137,7 +137,7 @@ test('chart opens one day and an empty month shows no invented comparison', asyn
   await expect(page.getByText('Average payment')).toBeVisible()
 })
 
-test('UPI setup explains the direct text upload on a phone', async ({ page }) => {
+test('UPI setup explains the screenshot and text upload on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 820 })
   await page.goto('/')
   await page.getByRole('button', { name: 'Settings' }).click()
@@ -149,9 +149,14 @@ test('UPI setup explains the direct text upload on a phone', async ({ page }) =>
   await expect(steps.nth(1)).toContainText('Open App')
   await expect(steps.nth(1)).toContainText(/optional/i)
   await expect(setup).toContainText(/last four digits/i)
+  await expect(steps.nth(2)).toContainText('Base64 Encode')
+  await expect(steps.nth(2)).toContainText('Line Breaks')
   await expect(steps.nth(3)).toContainText('Create token')
   await expect(steps.nth(3)).toContainText('Authorization')
   await expect(steps.nth(4)).toContainText('receipt_text')
+  await expect(steps.nth(4)).toContainText('receipt_image')
+  await expect(setup).toContainText('Cloudflare')
+  await expect(setup).toContainText('screenshot and extracted text')
   await expect(steps.nth(5)).toContainText('message')
   await expect(steps.nth(6)).toContainText('Choose a Shortcut')
   await expect(setup).toContainText('output of Extract Text from Image')

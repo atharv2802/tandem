@@ -42,7 +42,7 @@ const alternatives = Object.entries(fields).map(([name, pattern]) => {
 })
 export const receiptPattern = new RegExp(String.raw`^(?:${alternatives.join('|')})`, 'gimu')
 
-// Both the Edge Function and the AI endpoint enforce the same payee-only boundary.
+// Only allow a plain payee label into the ledger or category request.
 export function safePayee(value: string) {
   return (
     typeof value === 'string' &&
