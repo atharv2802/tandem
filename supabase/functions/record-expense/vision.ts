@@ -1,5 +1,5 @@
 import { safePayee } from './format.ts'
-import { normalizeDate, parseStamp, parseUPI, unpaid } from './upi.ts'
+import { normalizeDate, parseStamp, parseUPI, unpaid, type Parsed, type Receipt } from './upi.ts'
 
 export const maxUpload = 5 * 1024 * 1024
 
@@ -26,8 +26,6 @@ export type Vision = {
 // The model does not have to see a success heading, only nothing that contradicts it.
 export const contradicts = (answer: Record<string, unknown>) =>
   answer.status === 'failed' || answer.status === 'pending' || answer.direction === 'incoming'
-
-type Receipt = Exclude<ReturnType<typeof parseUPI>, { error: string }>['receipt']
 
 // Never use a model-supplied reference or bank. Both come from labelled receipt text.
 function verifiedMerchant(receipt: Receipt, text: string, merchant: string) {
@@ -96,7 +94,7 @@ function scatteredFields(source: string, price: string, day: string, time: strin
   return parseUPI(lines.join('\n').replace(price, '\n' + price + '\n'))
 }
 
-export async function readPayment(vision: Vision, text: string, image: string) {
+export async function readPayment(vision: Vision, text: string, image: string): Promise<Parsed> {
   const invalid = {
     error: 'Could not verify this payment. Show the complete receipt or add it manually.',
   }

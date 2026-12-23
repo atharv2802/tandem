@@ -1,5 +1,21 @@
 import { categories, receiptPattern, payeeLabel, safePayee } from './format.ts'
 
+export type Receipt = {
+  success: boolean
+  amount: number
+  merchant: string
+  bank: string
+  date: string
+  time: string
+  transaction_reference?: string
+  short_reference?: string
+  app_reference?: string
+  category: string
+  needs_review: boolean
+}
+export type Parsed =
+  { error: string; locate?: boolean } | { receipt: Receipt; candidate?: string; tryAI: boolean }
+
 const merchants: Record<string, string> = {
   parkplus: 'Parking',
   'park+': 'Parking',
@@ -177,7 +193,7 @@ export function screenReceipt(text: string) {
 
 // Accept raw OCR and the earlier pre-filtered text. Drop all unrelated lines.
 // A status or payment identifier hidden in a footer must not override conflicting evidence.
-export function parseUPI(text: string, now = new Date()) {
+export function parseUPI(text: string, now = new Date()): Parsed {
   const amountError = {
     error: 'Could not verify the amount. Show the full amount or add manually.',
   }

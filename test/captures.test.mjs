@@ -91,3 +91,48 @@ test('an explicit retry on conflicting amounts can suggest only a visible amount
   }
   await invoke(db, 0, 'resolve_capture', { capture_id, item: null })
 })
+
+test('a remembered merchant matches other spellings, and one correction is kept per shop', async () => {
+  let next = 500
+  const pay = async (merchant) => {
+    const reference = String(++next).padStart(12, '0')
+    const receipt = {
+      success: true,
+      amount: 45,
+      merchant,
+      category: 'Uncategorized',
+      bank: '',
+      date: '2026-12-12',
+      time: '10:15',
+      transaction_reference: reference,
+      needs_review: true,
+    }
+    const outcome = await service('record_expense', { credential, receipt })
+    return { outcome, entry: (await ledger()).entries.find((e) => e.reference === reference) }
+  }
+  const remember = (entry, merchant) =>
+    invoke(db, 0, 'save_entry', { item: { ...entry, merchant, category: 'Food' }, remember: true })
+  await remember((await pay('PAPER_LANTERN_&_SONS')).entry, 'Paper Lantern')
+  for (const label of ['Paper Lantern and Sons', 'paper-lantern & sons.', 'PAPERLANTERN&SONS']) {
+    const { outcome, entry } = await pay(label)
+    assert.equal(outcome, 'saved', label)
+    assert.equal(entry.merchant, 'Paper Lantern')
+    assert.equal(entry.category, 'Food')
+  }
+  for (const label of ['Paper Lantern', 'Paper Lantern and Sons 2'])
+    assert.equal((await pay(label)).outcome, 'review', label)
+
+  await remember((await pay('Paper Lantern And Sons')).entry, 'Lantern Shop')
+  const rules = (await ledger()).rules.filter((r) => /lantern/i.test(r.label))
+  assert.deepEqual(
+    rules.map((r) => r.name),
+    ['Lantern Shop'],
+  )
+  // Letters from other scripts stay distinct, including their vowel signs.
+  await remember((await pay('राम स्टोर')).entry, 'Ram Store')
+  assert.equal((await pay('राम-स्टोर')).outcome, 'saved')
+  assert.equal((await pay('रम स्टोर')).outcome, 'review')
+  // A label made only of symbols identifies nobody.
+  await remember((await pay('...')).entry, 'Dots')
+  assert.equal((await pay('---')).outcome, 'review')
+})
