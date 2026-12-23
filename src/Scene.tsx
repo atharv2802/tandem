@@ -3,7 +3,8 @@ import './scene.css'
 
 /* One road, five places. The camera pans between them and the pair ride along. */
 export const stops = ['Home', 'Analytics', 'Transactions', 'Review', 'Settings']
-const RIDE = 1150
+export const RIDE = 1150
+export const LAND = 1050 // a receipt's fall, matching .falling in scene.css
 export const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /* Terrain is drawn from whole-number waves, so each tile repeats without a seam. */
@@ -84,6 +85,34 @@ const sparks = Array.from({ length: 90 }, () => [
   random() ** 1.4 * 74,
   0.5 + random() ** 3 * 1.5,
 ])
+
+/* Shooting stars at night and paper planes by day. */
+const Meteors = () => (
+  <div className="meteors">
+    {[0, 1, 2, 3, 4].map((i) => (
+      <i key={i} />
+    ))}
+  </div>
+)
+const field = [0, 1].map(() =>
+  Array.from(
+    { length: 34 },
+    () =>
+      `radial-gradient(circle at ${(random() * 100).toFixed(1)}% ${(random() * 100).toFixed(1)}%, var(--spark) ${(0.5 + random()).toFixed(1)}px, transparent 2px)`,
+  ).join(),
+)
+/* The air behind every page. */
+export const Backdrop = () => (
+  <div className="backdrop" aria-hidden>
+    {field.map((background, i) => (
+      <div key={i} className="field" style={{ background }} />
+    ))}
+    <Meteors />
+    {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+      <i key={i} className="mote" />
+    ))}
+  </div>
+)
 
 function Critter({
   kind,
@@ -404,18 +433,23 @@ function Constellation({ daily, length }: { daily: number[]; length: number }) {
   )
 }
 
+/* Receipts that arrived since this phone last looked. */
+export type News = { caught: number; missed: boolean; by?: 'sprig' | 'luna' }
+
 export default function Scene({
   stop = 0,
   progress = 0.6,
   waiting = 0,
   daily = [],
   length = 31,
+  news,
 }: {
   stop?: number
   progress?: number
   waiting?: number
   daily?: number[]
   length?: number
+  news?: News
 }) {
   const riders = useRef<SVGSVGElement>(null)
   const last = useRef({ stop: -1, progress: 0, angle: 0 })
@@ -455,6 +489,19 @@ export default function Scene({
     setRide(direction)
     return () => cancelAnimationFrame(frame)
   }, [stop, progress])
+  useLayoutEffect(() => {
+    if (!news || still()) return
+    const hop = (selector: string, height: number, delay: number) =>
+      riders.current!.querySelectorAll(selector).forEach((el) =>
+        el.animate([{}, { transform: `translateY(${height}px)`, easing: 'ease-in' }, {}], {
+          duration: 380,
+          delay,
+          easing: 'ease-out',
+        }),
+      )
+    if (news.caught) hop('.bike', 5, LAND)
+    hop(news.by ? '.critter.' + news.by : '.critter', -15, LAND + 120)
+  }, [news])
   const cells = [null, <Lookout />, <Market />, <Camp waiting={waiting} />, <Workshop />]
   return (
     <div
@@ -473,6 +520,7 @@ export default function Scene({
           <circle key={i} cx={x + '%'} cy={y + '%'} r={r} className={i % 9 ? '' : 'twinkle'} />
         ))}
       </svg>
+      <Meteors />
       <div className="orbit">
         <svg className="moon" viewBox="-60 -60 120 120">
           <circle className="halo" r="58" />
@@ -555,7 +603,29 @@ export default function Scene({
               <path className="string" d="M36 84Q-6 72-34 42" />
               <Receipt x={-36} y={12} />
             </g>
-            <Tandem riders />
+            {news && (
+              <g key={news.caught + '-' + news.missed} className="news">
+                {Array.from({ length: Math.min(news.caught, 3) }, (_, i) => (
+                  <g key={i} className="falling" style={{ animationDelay: i * 0.16 + 's' }}>
+                    <Receipt x={167 + [0, -7, 7][i]} y={[47, 51, 53][i]} />
+                  </g>
+                ))}
+                {news.caught > 0 && (
+                  <path
+                    className="pop"
+                    d="M144 50l-9-7M150 38l-5-10M184 38l5-10M190 50l9-7M167 32V20"
+                  />
+                )}
+                {news.missed && (
+                  <g className="falling missed">
+                    <Receipt x={214} y={112} glum />
+                  </g>
+                )}
+              </g>
+            )}
+            <g className="bike">
+              <Tandem riders />
+            </g>
           </svg>
         </div>
       </div>
@@ -634,7 +704,17 @@ export function Maker() {
 }
 
 /* What the pair have to say. Each tap brings the next line and a hop. */
-export function Tale({ lines, side }: { lines: string[]; side: 'left' | 'right' }) {
+export function Tale({
+  lines,
+  side,
+  late,
+  open,
+}: {
+  lines: string[]
+  side: 'left' | 'right'
+  late?: boolean // speak once the receipt has landed
+  open?: () => void
+}) {
   const [index, setIndex] = useState(0)
   function next() {
     setIndex(index + 1)
@@ -653,7 +733,11 @@ export function Tale({ lines, side }: { lines: string[]; side: 'left' | 'right' 
         )
   }
   return (
-    <button className={'tale ' + side} onClick={next} title="Hear more">
+    <button
+      className={'tale ' + side + (late && !index ? ' late' : '')}
+      onClick={open ?? next}
+      title={open ? 'Open Review' : 'Hear more'}
+    >
       <span key={index}>{lines[index % lines.length]}</span>
     </button>
   )

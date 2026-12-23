@@ -336,3 +336,103 @@ test('a long list of remembered merchants scrolls and can be searched', async ({
   await page.getByRole('button', { name: 'Forget Stall 17' }).click()
   await expect(page.getByText('No matches.')).toBeVisible()
 })
+test('a new payment lands on Home once and is counted in', async ({ page }) => {
+  let ledger: any
+  page.on('response', async (r) => {
+    const body = await r.json().catch(() => null)
+    if (body?.result?.entries) ledger = body.result
+  })
+  const total = page.locator('.wallet h2')
+  const news = page.locator('.news')
+  // Leaves enough time for anything new to have landed.
+  const quiet = async () => {
+    await expect(total).toBeVisible()
+    await page.waitForTimeout(1600)
+    await expect(news).toHaveCount(0)
+  }
+  // Forgets one item, as if it had arrived since the last visit.
+  const forget = (id: string) =>
+    page.evaluate((id) => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith('seen:'))!
+      localStorage[key] = JSON.stringify(
+        JSON.parse(localStorage[key]).filter((i: string) => i !== id),
+      )
+    }, id)
+  await page.goto('/')
+  await quiet() // a first visit does not replay old payments
+  const after = await total.innerText()
+  const month = await page.getByLabel('Month', { exact: true }).inputValue()
+  const entry = ledger.entries.find((e: any) => e.captured && e.paid_at.startsWith(month))
+  await forget(entry.id)
+  await page.reload()
+  await expect(total).toBeVisible()
+  expect(await total.innerText()).not.toBe(after)
+  await expect(page.locator('.falling')).toHaveCount(1)
+  await expect(page.locator('.tale')).toContainText(entry.merchant)
+  await expect(page.locator('.tale')).toContainText('₹')
+  await expect(total).toHaveText(after)
+  await page.locator('nav').getByText('Transactions').click()
+  await page.locator('nav').getByText('Home').click()
+  await quiet()
+  await page.reload()
+  await quiet()
+  await expect(total).toHaveText(after)
+  // Hidden amounts stay hidden in the bubble too.
+  await forget(entry.id)
+  await page.reload()
+  await page.getByRole('button', { name: 'Hide amounts' }).click()
+  await expect(page.locator('.tale')).toContainText(entry.merchant)
+  await expect(page.locator('.tale')).not.toContainText(/₹\d/)
+})
+test('a receipt that missed the basket opens Review', async ({ page }) => {
+  await page.route('**/demo', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    if (body.result?.captures)
+      body.result.captures.push({
+        id: '00000000-0000-4000-8000-000000000001',
+        payer: body.result.members[0].id,
+        attempt: 1,
+        reason: 'Could not verify this payment.',
+        created_at: new Date().toISOString(),
+        draft: {
+          merchant: 'Paper Lantern',
+          amounts: [],
+          category: 'Food',
+          paid_at: '',
+          reference: '',
+          account: '',
+        },
+      })
+    await route.fulfill({ response, json: body })
+  })
+  await page.goto('/')
+  await expect(page.locator('.wallet')).toBeVisible()
+  await page.waitForTimeout(1600)
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('seen:'))!
+    localStorage[key] = JSON.stringify(
+      JSON.parse(localStorage[key]).filter((i: string) => !i.startsWith('00000000-0000-4000-8000')),
+    )
+  })
+  await page.reload()
+  await expect(page.locator('.falling.missed')).toHaveCount(1)
+  await page.locator('.tale').getByText('One receipt missed the basket').click()
+  await expect(page.getByText('Failed to record', { exact: true })).toBeVisible()
+})
+test('the sky moves behind every page and rests with reduced motion', async ({ page }) => {
+  const moving = () =>
+    page.evaluate(
+      () =>
+        document
+          .getAnimations()
+          .filter((a) => (a.effect as KeyframeEffect).target?.closest('.backdrop')).length,
+    )
+  await page.goto('/')
+  for (const name of ['Analytics', 'Transactions', 'Review', 'Home']) {
+    await page.locator('nav').getByText(name).click()
+    expect(await moving()).toBeGreaterThan(10)
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  expect(await moving()).toBe(0)
+})

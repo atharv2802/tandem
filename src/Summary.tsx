@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { ArrowDownRight, ArrowUpRight, ArrowRight, Eye, EyeOff, Sparkles } from 'lucide-react'
 import {
   AreaChart,
@@ -12,6 +12,7 @@ import {
 import { net, summarize, groupPurchases } from './analytics'
 import { monthTitle, type Entry, type Member } from './data'
 import { Avatar, MerchantIcon } from './shared'
+import { LAND, still } from './Scene'
 
 export type Selection = Partial<
   Record<'merchant' | 'account' | 'category' | 'payer' | 'kind' | 'from' | 'to' | 'query', string>
@@ -54,6 +55,8 @@ export default function Summary({
   today,
   analytics,
   hidden,
+  gain,
+  landed,
   mask,
   fmt,
   list,
@@ -66,12 +69,27 @@ export default function Summary({
   today: string
   analytics: boolean
   hidden: boolean
+  gain: number // how much of the total has only just arrived
+  landed?: object // set once those payments start to fall
   mask: () => void
   fmt: (n: number) => string
   list: (rows: Entry[]) => ReactNode
   details: () => void
   open: (selection?: Selection) => void
 }) {
+  // Hold new payments back from the total, then count them in as they land.
+  const [counted, setCounted] = useState(0)
+  useLayoutEffect(() => {
+    setCounted(landed && still() ? 1 : 0)
+    if (!landed || still()) return
+    const began = performance.now() + LAND
+    let frame = requestAnimationFrame(function step(now) {
+      const time = Math.min(1, Math.max(0, now - began) / 700)
+      setCounted(1 - (1 - time) ** 3)
+      if (time < 1) frame = requestAnimationFrame(step)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [landed])
   const [highlight, setHighlight] = useState('')
   const [dailyMode, setDaily] = useState(false)
   const [by, setBy] = useState<'category' | 'account'>('category')
@@ -272,7 +290,7 @@ export default function Summary({
             </button>
           </div>
           <h2 className={total >= 10000000 || total <= -10000000 ? 'sum large' : 'sum'}>
-            {fmt(total)}
+            {fmt(total - (counted ? Math.round((gain * (1 - counted)) / 100) * 100 : gain))}
           </h2>
           <div className="compare flex">{compare(total, baseline.total)}</div>
           <div className="split">

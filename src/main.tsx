@@ -30,7 +30,7 @@ import {
   Plus,
   Sun,
 } from 'lucide-react'
-import Scene, { Maker, Outro, stops, still, Tale } from './Scene'
+import Scene, { Backdrop, Maker, Outro, RIDE, stops, still, Tale, type News } from './Scene'
 import { Avatar, MerchantIcon } from './shared'
 import { Editor, Preferences } from './forms'
 import {
@@ -175,6 +175,10 @@ function App() {
   return <Home data={state} refresh={refresh} />
 }
 
+const ids = ({ entries, captures }: Ledger) => [
+  ...entries.slice(0, 300).map((e) => e.id),
+  ...captures.filter((c) => c.reason).map((c) => c.id),
+]
 function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> }) {
   const { entries } = data
   const members = [...data.members].sort((a, b) => a.name.localeCompare(b.name))
@@ -229,7 +233,54 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
   const failed = data.captures.filter((c) => c.reason)
   const processing = data.captures.filter((c) => !c.reason)
   const reviewCount = review.length + failed.length
+  // Payments from the Shortcut land on Home once per phone. A first visit starts from now.
+  const [seen, setSeen] = useState<string[]>(() => {
+    const saved = localStorage.getItem('seen:' + me.id)
+    // The public demo keeps one payment back, so that a visitor sees it land.
+    return saved ? JSON.parse(saved) : ids(data).slice(showcase ? 1 : 0)
+  })
+  const arrived = entries.slice(0, 100).filter((e) => e.captured && !seen.includes(e.id))
+  const missed = failed.filter((c) => !seen.includes(c.id)).length
+  const [landed, setLanded] = useState<{ entries: Entry[]; missed: number; news: News }>()
+  const waiting = arrived.length + missed > 0
+  useEffect(() => {
+    localStorage.setItem('seen:' + me.id, JSON.stringify(seen))
+  }, [seen])
+  useEffect(() => {
+    if (page !== 'Home' || dialog || !waiting) return
+    const timer = setTimeout(() => {
+      const payer = arrived.length === 1 && arrived[0].payer
+      setLanded({
+        entries: arrived,
+        missed,
+        news: {
+          caught: arrived.length,
+          missed: missed > 0,
+          by: payer ? (payer === members[0].id ? 'sprig' : 'luna') : undefined,
+        },
+      })
+      setSeen(ids(data))
+    }, RIDE + 150)
+    return () => clearTimeout(timer)
+  }, [data, page, dialog, waiting])
+  const gain = net(
+    (waiting ? arrived : (landed?.entries ?? [])).filter((e) => e.paid_at.startsWith(month)),
+  )
+  function headline({ entries: [first, ...more], missed }: NonNullable<typeof landed>) {
+    const help = missed
+      ? `${missed === 1 ? 'One receipt' : missed + ' receipts'} missed the basket. Tap to sort ${missed === 1 ? 'it' : 'them'}.`
+      : ''
+    if (!first) return help
+    const payer = members.find((m) => m.id === first.payer)!
+    const caught = more.length
+      ? `${more.length + 1} new since you last looked: ${fmt(net([first, ...more]))}.`
+      : payer === me
+        ? `Caught it! ${fmt(first.amount)} at ${first.merchant}.`
+        : `${payer.name} paid ${fmt(first.amount)} at ${first.merchant}.`
+    return [caught, help].filter(Boolean).join(' ')
+  }
   function navigate(next: Page, filter: Selection = {}) {
+    setLanded(undefined)
     setFilters(false)
     setSelection(filter)
     setPage(next)
@@ -529,6 +580,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
           waiting={reviewCount}
           daily={current.daily}
           length={current.length}
+          news={landed?.news}
         />
         <header className="mast">
           <div className="head shell">
@@ -629,7 +681,13 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
               </div>
             )}
           </div>
-          <Tale key={page + month} lines={tales()} side={progress < 0.5 ? 'right' : 'left'} />
+          <Tale
+            key={page + month + (landed?.entries[0]?.id ?? landed?.missed ?? '')}
+            lines={landed ? [headline(landed), ...tales()] : tales()}
+            side={progress < 0.5 ? 'right' : 'left'}
+            late={Boolean(landed)}
+            open={landed?.missed ? () => navigate('Review') : undefined}
+          />
           {page === 'Settings' ? (
             <Preferences data={data} me={me} dark={dark} toggle={toggleTheme} refresh={refresh} />
           ) : page === 'Transactions' || page === 'Review' ? (
@@ -643,6 +701,8 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
                 today={today}
                 analytics={page === 'Analytics'}
                 hidden={hidden}
+                gain={gain}
+                landed={waiting ? undefined : landed}
                 mask={() => setHidden(!hidden)}
                 fmt={fmt}
                 list={list}
@@ -682,4 +742,9 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(
+  <>
+    <Backdrop />
+    <App />
+  </>,
+)

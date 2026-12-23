@@ -283,7 +283,8 @@ button svg {
 }
 .panel {
   padding: 25px 26px;
-  background: var(--paper);
+  /* Slightly clear, so the moving sky glows through on a phone. */
+  background: color-mix(in srgb, var(--paper) 74%, transparent);
   min-width: 0;
   border: 1px solid var(--edge);
   box-shadow:
@@ -1729,19 +1730,6 @@ dialog .remember {
     transform-box: fill-box;
     animation: beacon 1.6s ease-out 2;
   }
-  [data-theme='dark'] .scene.open::after {
-    content: '';
-    position: absolute;
-    top: 24%;
-    left: 72%;
-    width: 65px;
-    height: 1.5px;
-    border-radius: 50%;
-    background: linear-gradient(to right, #f3ffed, transparent);
-    pointer-events: none;
-    opacity: 0;
-    animation: shootingStar 1.05s 0.5s ease-out;
-  }
   .donut circle {
     transition:
       stroke-width 0.2s,
@@ -1787,19 +1775,6 @@ dialog .remember {
   }
   to {
     transform: scale(2);
-    opacity: 0;
-  }
-}
-@keyframes shootingStar {
-  from {
-    transform: translate(32px, -16px) rotate(-28deg);
-    opacity: 0;
-  }
-  25% {
-    opacity: 0.9;
-  }
-  to {
-    transform: translate(-123px, 66px) rotate(-28deg);
     opacity: 0;
   }
 }

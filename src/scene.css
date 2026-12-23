@@ -1119,3 +1119,286 @@
     opacity: 0;
   }
 }
+
+/* The air behind every page. It moves whole layers by transform and opacity, so it stays cheap. */
+.backdrop {
+  --spark: #9fb8e8;
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.field,
+.meteors {
+  position: absolute;
+  inset: 0;
+}
+[data-theme='light'] .field {
+  display: none;
+}
+.meteors i,
+.mote {
+  position: absolute;
+  opacity: 0;
+}
+.meteors i {
+  top: var(--y);
+  left: var(--x);
+  width: 130px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #fff, #bfe6ff80 25%, transparent);
+}
+.meteors i:nth-child(1) {
+  --x: 78%;
+  --y: 6%;
+  --every: 9s;
+  --wait: 1.5s;
+}
+.meteors i:nth-child(2) {
+  --x: 104%;
+  --y: 28%;
+  --every: 13s;
+  --wait: 5s;
+}
+.meteors i:nth-child(3) {
+  --x: 46%;
+  --y: 2%;
+  --every: 17s;
+  --wait: 9s;
+}
+.meteors i:nth-child(4) {
+  --x: 96%;
+  --y: 55%;
+  --every: 19s;
+  --wait: 3.5s;
+}
+.meteors i:nth-child(5) {
+  --x: 62%;
+  --y: 38%;
+  --every: 23s;
+  --wait: 12s;
+}
+[data-theme='light'] .meteors i {
+  left: 100%;
+  width: 24px;
+  height: 17px;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--green) 38%, #fff);
+  clip-path: polygon(0 48%, 100% 0, 70% 100%, 47% 66%, 40% 92%, 34% 58%);
+}
+.mote {
+  bottom: var(--y);
+  left: var(--x);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffe79a;
+  box-shadow: 0 0 12px 3px #ffd45e8c;
+}
+[data-theme='light'] .mote {
+  width: 11px;
+  height: 7px;
+  border-radius: 80% 0;
+  background: #ee9fb0;
+  box-shadow: none;
+}
+.mote:nth-of-type(1) {
+  --x: 3%;
+  --y: 12%;
+  --every: 13s;
+  --wait: 0s;
+}
+.mote:nth-of-type(2) {
+  --x: 94%;
+  --y: 8%;
+  --every: 17s;
+  --wait: 2s;
+}
+.mote:nth-of-type(3) {
+  --x: 1%;
+  --y: 46%;
+  --every: 15s;
+  --wait: 6s;
+}
+.mote:nth-of-type(4) {
+  --x: 97%;
+  --y: 38%;
+  --every: 14s;
+  --wait: 8s;
+}
+.mote:nth-of-type(5) {
+  --x: 32%;
+  --y: 5%;
+  --every: 18s;
+  --wait: 4s;
+}
+.mote:nth-of-type(6) {
+  --x: 68%;
+  --y: 7%;
+  --every: 16s;
+  --wait: 10s;
+}
+.mote:nth-of-type(7) {
+  --x: 55%;
+  --y: 28%;
+  --every: 21s;
+  --wait: 1s;
+}
+.mote:nth-of-type(8) {
+  --x: 90%;
+  --y: 68%;
+  --every: 19s;
+  --wait: 5s;
+}
+
+/* Receipts drop in from the sky. */
+.pop {
+  fill: none;
+  stroke: #ffd45e;
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .field {
+    animation: twinkle 4.5s ease-in-out infinite alternate;
+  }
+  .field + .field {
+    animation-duration: 7s;
+    animation-delay: -3s;
+  }
+  .meteors i {
+    animation: meteor var(--every) var(--wait) linear infinite;
+  }
+  [data-theme='light'] .meteors i {
+    animation-name: glide;
+    animation-duration: calc(var(--every) * 2.4);
+  }
+  .mote {
+    animation: wander var(--every) var(--wait) ease-in-out infinite;
+  }
+  .falling {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: fall 1.05s cubic-bezier(0.4, 0.1, 0.75, 1) both;
+  }
+  .missed {
+    animation: miss 1.5s 0.2s ease-in both;
+  }
+  .pop {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: pop 0.5s 1.05s ease-out;
+  }
+  .tale.late span {
+    animation-delay: 1.05s;
+  }
+}
+@keyframes meteor {
+  0% {
+    opacity: 0;
+    transform: rotate(-28deg);
+  }
+  1% {
+    opacity: 1;
+  }
+  6% {
+    opacity: 0.8;
+  }
+  9%,
+  100% {
+    opacity: 0;
+    transform: rotate(-28deg) translateX(-640px);
+  }
+}
+@keyframes glide {
+  0% {
+    opacity: 0.9;
+    transform: none;
+  }
+  25% {
+    transform: translate(-28vw, 26px) rotate(-7deg);
+  }
+  50% {
+    transform: translate(-55vw, -14px) rotate(5deg);
+  }
+  75% {
+    transform: translate(-82vw, 20px) rotate(-6deg);
+  }
+  100% {
+    opacity: 0.9;
+    transform: translate(calc(-100vw - 40px), -10px);
+  }
+}
+@keyframes wander {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  0% {
+    transform: none;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  45% {
+    opacity: 0.35;
+    transform: translate(46px, -70px) rotate(120deg);
+  }
+  70% {
+    opacity: 0.9;
+    transform: translate(-22px, -125px) rotate(210deg);
+  }
+  100% {
+    transform: translate(34px, -190px) rotate(330deg);
+  }
+}
+@keyframes fall {
+  0% {
+    transform: translate(60px, -330px) rotate(50deg);
+  }
+  30% {
+    transform: translate(-34px, -225px) rotate(-38deg);
+  }
+  62% {
+    transform: translate(26px, -95px) rotate(26deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes miss {
+  0% {
+    transform: translate(-30px, -390px) rotate(-60deg);
+  }
+  35% {
+    transform: translate(-62px, -240px) rotate(20deg);
+  }
+  65% {
+    transform: translate(-18px, -110px) rotate(-30deg);
+  }
+  82% {
+    transform: translate(-6px, 0) rotate(8deg);
+  }
+  90% {
+    transform: translate(-3px, -14px) rotate(-6deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
