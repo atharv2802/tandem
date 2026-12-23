@@ -248,7 +248,12 @@ export function Editor({
           </label>
           {editable && kind === 'Expense' && e?.original && (
             <label className="remember">
-              <input type="checkbox" name="remember" />
+              {/* Tandem asks about a merchant only until it has been remembered. */}
+              <input
+                type="checkbox"
+                name="remember"
+                defaultChecked={e.review.includes('merchant')}
+              />
               Remember for both of us when “{e.original}” appears again
             </label>
           )}

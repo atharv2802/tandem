@@ -23,6 +23,7 @@ test('shared household on a phone', async ({ page }) => {
   await expect(page.getByLabel('Reference No.')).toHaveValue('TXN11223344')
   await expect(page.getByRole('combobox', { name: 'Account', exact: true })).toHaveValue('')
   await page.getByLabel('Merchant', { exact: true }).fill('Test kitchen')
+  await expect(page.getByRole('checkbox')).not.toBeChecked()
   await page.getByRole('checkbox').check()
   await button('Save changes').click()
   await expect(page.getByRole('dialog')).toBeHidden()
@@ -80,9 +81,12 @@ test('responsive layout, filters, review and sign-in boundaries', async ({ page 
   await page.getByLabel('Account').selectOption('Bank of India')
   await expect(page.locator('.entry')).toHaveCount(1)
   await page.locator('.entry').click()
+  await expect(page.getByRole('checkbox')).toBeChecked()
   await page.getByLabel('Merchant', { exact: true }).fill('Amended')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.locator('.entry')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.locator('.rule')).toContainText('Amended')
 })
 
 test('household analytics, hidden amounts and transaction drill-downs', async ({ page }) => {
