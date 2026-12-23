@@ -1,6 +1,6 @@
 # Tandem 🌱
 
-A little expense tracker for two. Hold the Action Button after a UPI payment and Tandem adds the receipt to your shared household. See who paid, what you spent, which bills are still to come, and where the month is heading.
+A little expense tracker for two. Hold the Action Button after a UPI payment and Tandem adds the receipt to your shared household. See who paid, what you spent, which bills are still to come, and where the month is heading. Keep your savings beside it, and watch the pair ride closer to each goal.
 
 A sprout and a bunny ride a tandem through the month. Their spot on the road is today's date, and every page is a stop along the way. When a payment arrives, its receipt drops into their basket. At the foot of each page, an owl is still working on the code.
 
@@ -9,10 +9,11 @@ A sprout and a bunny ride a tandem through the month. Their spot on the road is 
 ![Two small creatures ride a tandem under a night sky, beside the month’s spending, each person’s share, and recent purchases](docs/overview.png)
 
 <details>
-<summary>See analytics and receipt review</summary>
+<summary>See analytics, savings and receipt review</summary>
 
-<img alt="The pair with a telescope above monthly trends and a spending calendar" src="docs/analytics.png" width="68%">
-<img alt="The pair at a campfire above the receipts to review, on a phone" src="docs/review.png" width="28%">
+<img alt="The pair with a telescope above monthly trends and a spending calendar" src="docs/analytics.png" width="52%">
+<img alt="A jar of coins above the household’s savings and the road to each goal, on a phone" src="docs/savings.png" width="22%">
+<img alt="The pair at a campfire above the receipts to review, on a phone" src="docs/review.png" width="22%">
 
 </details>
 
@@ -23,6 +24,10 @@ Each phone has its own token, so Tandem knows who paid. **Payment captured** mea
 ![Architecture showing the iPhone Shortcut sending receipts to a Supabase Edge Function, which checks them with Cloudflare Workers AI and stores drafts and expenses in Postgres. The web app reads and updates the household data.](docs/architecture.png)
 
 If a café receipt shows **₹280** and a **₹40** tip, which amount should count? Open **Review → Failed to record**, check the receipt, and choose the total. Only saved expenses count. The demo lets you try this with fictional data. Refresh to start over.
+
+## Savings
+
+Add what each of you puts aside by hand: the amount, where it went, and a goal if you like. Savings never count as spending. If a payment was really savings, such as an SIP paid by UPI, open it and choose **This was savings** to move it across.
 
 ## Set up the iPhone Shortcut
 

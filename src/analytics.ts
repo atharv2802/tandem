@@ -1,8 +1,11 @@
-import type { Entry } from './data'
+import type { Entry, Saving } from './data'
 
 const signedAmount = (e: Entry) =>
   e.kind === 'Transfer' ? 0 : e.kind === 'Refund' ? -e.amount : e.amount
 export const net = (rows: Entry[]) => rows.reduce((sum, e) => sum + signedAmount(e), 0)
+
+export const put = (rows: Saving[]) =>
+  rows.reduce((sum, s) => sum + (s.kind === 'Taken out' ? -s.amount : s.amount), 0)
 
 export function shiftMonth(month: string, step: number) {
   const date = new Date(month + '-01T00:00Z')

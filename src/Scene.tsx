@@ -1,8 +1,8 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import './scene.css'
 
-/* One road, five places. The camera pans between them and the pair ride along. */
-export const stops = ['Home', 'Analytics', 'Transactions', 'Review', 'Settings']
+/* One road, six places. The camera pans between them and the pair ride along. */
+export const stops = ['Home', 'Analytics', 'Transactions', 'Savings', 'Review', 'Settings']
 export const RIDE = 1150
 export const LAND = 1050 // a receipt's fall, matching .falling in scene.css
 export const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -344,6 +344,62 @@ function Market() {
     </>
   )
 }
+/* A jar that fills as the pair near their goals. */
+function Orchard({ saved }: { saved: number }) {
+  const top = 160 - 84 * saved
+  return (
+    <>
+      <path className="mound" d="M60 170C130 170 150 152 236 152S340 158 390 170Z" />
+      <Parked x={-14} scale={0.62} />
+      <circle className="glow" cx="226" cy="112" r="92" />
+      <clipPath id="jar">
+        <path d="M184 76q-8 6-8 18v52q0 14 14 14h72q14 0 14-14V94q0-12-8-18Z" />
+      </clipPath>
+      <g clipPath="url(#jar)">
+        <path className="glass inside" d="M170 70h112v94H170Z" />
+        {Array.from({ length: 6 }, (_, row) =>
+          Array.from({ length: 7 }, (_, i) => (
+            <circle
+              key={row + '-' + i}
+              className="coin"
+              cx={178 + i * 16 + (row % 2) * 8}
+              cy={top + 8 + row * 15}
+              r="9"
+            />
+          )),
+        )}
+      </g>
+      <path
+        className="jar"
+        d="M184 76q-8 6-8 18v52q0 14 14 14h72q14 0 14-14V94q0-12-8-18M180 68h92v9h-92Z"
+      />
+      <path className="wood" d="M138 168 150 92M160 168 170 92M142 146h21M145 126h20M148 107h20" />
+      <g className="actors">
+        <Critter kind="luna" x={158} y={99} arms="M10-20Q24-30 34-42" />
+        <circle className="coin" cx="198" cy="52" r="8" />
+        <Critter kind="sprig" x={334} y={166} flip arms="M10-18Q18-18 24-20" />
+        <circle className="coin" cx="298" cy="148" r="17" />
+        <path className="ridgeline" d="M298 138v20" />
+      </g>
+    </>
+  )
+}
+/* The pair on their way to one goal. */
+export const Journey = ({ progress }: { progress: number }) => (
+  <span className="journey" aria-hidden>
+    <svg className="finish" viewBox="0 0 60 90">
+      <path className="wood" d="M10 90V6" />
+      <path className="pennant" d="M12 8h40l-10 12 10 12H12Z" />
+    </svg>
+    <svg
+      className="traveller"
+      viewBox="0 0 200 152"
+      style={{ left: `calc(${progress} * (100% - 92px))` }}
+    >
+      <Tandem riders />
+    </svg>
+  </span>
+)
 function Camp({ waiting }: { waiting: number }) {
   return (
     <>
@@ -440,6 +496,7 @@ export default function Scene({
   stop = 0,
   progress = 0.6,
   waiting = 0,
+  saved = 0,
   daily = [],
   length = 31,
   news,
@@ -447,6 +504,7 @@ export default function Scene({
   stop?: number
   progress?: number
   waiting?: number
+  saved?: number // how full the jar is, from 0 to 1
   daily?: number[]
   length?: number
   news?: News
@@ -502,7 +560,14 @@ export default function Scene({
     if (news.caught) hop('.bike', 5, LAND)
     hop(news.by ? '.critter.' + news.by : '.critter', -15, LAND + 120)
   }, [news])
-  const cells = [null, <Lookout />, <Market />, <Camp waiting={waiting} />, <Workshop />]
+  const cells = [
+    null,
+    <Lookout />,
+    <Market />,
+    <Orchard saved={saved} />,
+    <Camp waiting={waiting} />,
+    <Workshop />,
+  ]
   return (
     <div
       className={'scene' + (ride ? ' riding' : '') + (stop ? '' : ' open')}

@@ -1,4 +1,4 @@
-import { groupPurchases, net, shiftMonth, summarize } from './analytics'
+import { groupPurchases, net, put, shiftMonth, summarize } from './analytics'
 import type { Selection } from './Summary'
 import {
   Suspense,
@@ -27,12 +27,14 @@ import {
   ChevronDown,
   ListFilter,
   Moon,
+  PiggyBank,
   Plus,
   Sun,
 } from 'lucide-react'
 import Scene, { Backdrop, Maker, Outro, RIDE, stops, still, Tale, type News } from './Scene'
 import { Avatar, MerchantIcon } from './shared'
 import { Editor, Preferences } from './forms'
+import { SavingEditor, Savings } from './Savings'
 import {
   db,
   demo,
@@ -45,6 +47,7 @@ import {
   monthTitle,
   type Entry,
   type Ledger,
+  type Saving,
 } from './data'
 import { startByDefault } from './push'
 import '@fontsource-variable/dm-sans'
@@ -60,9 +63,9 @@ function applyTheme(dark: boolean) {
 applyTheme(localStorage.theme !== 'light')
 
 const Summary = lazy(() => import('./Summary'))
-const pages = ['Home', 'Analytics', 'Transactions', 'Review'] as const
+const pages = ['Home', 'Analytics', 'Transactions', 'Savings', 'Review'] as const
 type Page = (typeof pages)[number] | 'Settings'
-const icons = [House, ChartNoAxesCombined, ArrowLeftRight, ListChecks]
+const icons = [House, ChartNoAxesCombined, ArrowLeftRight, PiggyBank, ListChecks]
 function Logo() {
   return (
     <div className="word">
@@ -188,7 +191,7 @@ const ids = ({ entries, captures }: Ledger) => [
   ...captures.filter((c) => c.reason).map((c) => c.id),
 ]
 function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> }) {
-  const { entries } = data
+  const { entries, savings, goals } = data
   const members = [...data.members].sort((a, b) => a.name.localeCompare(b.name))
   const me = members.find((m) => m.id === data.me)!
   const [page, setPage] = useState<Page>('Home'),
@@ -223,6 +226,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
   const [filters, setFilters] = useState(false)
   const [hidden, setHidden] = useState(false)
   const [dialog, setDialog] = useState<Entry | Capture | 'new' | null>(null)
+  const [saving, setSaving] = useState<Partial<Saving> | null>(null)
   const [notice, setNotice] = useState('')
   const [dark, setDark] = useState(document.documentElement.dataset.theme === 'dark')
   function toggleTheme() {
@@ -255,7 +259,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
     localStorage.setItem('seen:' + me.id, JSON.stringify(seen))
   }, [seen])
   useEffect(() => {
-    if (page !== 'Home' || dialog || !waiting) return
+    if (page !== 'Home' || dialog || saving || !waiting) return
     const timer = setTimeout(() => {
       const payer = arrived.length === 1 && arrived[0].payer
       setLanded({
@@ -270,7 +274,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
       setSeen(ids(data))
     }, RIDE + 150)
     return () => clearTimeout(timer)
-  }, [data, page, dialog, waiting])
+  }, [data, page, dialog, saving, waiting])
   const gain = net(
     (waiting ? arrived : (landed?.entries ?? [])).filter((e) => e.paid_at.startsWith(month)),
   )
@@ -287,6 +291,12 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
         : `${payer.name} paid ${fmt(first.amount)} at ${first.merchant}.`
     return [caught, help].filter(Boolean).join(' ')
   }
+  async function done(message: string) {
+    setDialog(null)
+    setSaving(null)
+    setNotice(message)
+    await refresh()
+  }
   function navigate(next: Page, filter: Selection = {}) {
     setLanded(undefined)
     setFilters(false)
@@ -298,6 +308,14 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
   const { current, bills } = summarize(entries, month, today)
   const monthName = monthTitle(month).split(' ')[0]
   const ongoing = today.startsWith(month)
+  const goalSavings = goals.map((g) => ({
+    ...g,
+    left: Math.max(0, g.target - put(savings.filter((s) => s.goal === g.id))),
+  }))
+  const target = goals.reduce((sum, g) => sum + g.target, 0)
+  const toGo = goalSavings.reduce((sum, g) => sum + g.left, 0)
+  // Without a goal, the jar is simply half full.
+  const jar = target ? Math.min(1, 1 - toGo / target) : put(savings) > 0 ? 0.5 : 0
   /* What the pair say on each page, drawn from the household's own numbers. */
   function tales(): string[] {
     const { purchases, days, length, daily, total } = current
@@ -308,6 +326,15 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
             `${reviewCount} ${reviewCount === 1 ? 'receipt' : 'receipts'} on the line. Pick one to sort it.`,
           ]
         : ['All sorted. We might nap.']
+    if (page === 'Savings') {
+      if (!savings.length) return ['An empty jar. Drop in the first coin.']
+      return [
+        ...goalSavings.map((g) =>
+          g.left ? `${fmt(g.left)} to go for ${g.name}.` : `We made it to ${g.name}!`,
+        ),
+        `${fmt(put(savings))} put away so far.`,
+      ]
+    }
     if (!purchases.length) return [`A quiet road. No payments in ${monthName}.`]
     const shops = groupPurchases(purchases, 'merchant')
     const biggest = purchases.reduce((a, b) => (b.amount > a.amount ? b : a))
@@ -592,6 +619,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
           stop={stops.indexOf(page)}
           progress={progress}
           waiting={reviewCount}
+          saved={jar}
           daily={current.daily}
           length={current.length}
           news={landed?.news}
@@ -688,10 +716,17 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
                     </button>
                   </div>
                 )}
-                <button className="btn" aria-label="Add expense" onClick={() => setDialog('new')}>
-                  <Plus />
-                  Add expense
-                </button>
+                {page === 'Savings' ? (
+                  <button className="btn" aria-label="Add savings" onClick={() => setSaving({})}>
+                    <Plus />
+                    Add savings
+                  </button>
+                ) : (
+                  <button className="btn" aria-label="Add expense" onClick={() => setDialog('new')}>
+                    <Plus />
+                    Add expense
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -704,6 +739,15 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
           />
           {page === 'Settings' ? (
             <Preferences data={data} me={me} dark={dark} toggle={toggleTheme} refresh={refresh} />
+          ) : page === 'Savings' ? (
+            <Savings
+              data={data}
+              members={members}
+              month={month}
+              fmt={fmt}
+              open={setSaving}
+              done={done}
+            />
           ) : page === 'Transactions' || page === 'Review' ? (
             transactions()
           ) : (
@@ -737,12 +781,29 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
             capture={dialog !== 'new' && 'draft' in dialog ? dialog : undefined}
             me={me}
             owner={dialog === 'new' ? me : members.find((m) => m.id === dialog.payer)!}
-            close={() => setDialog(null)}
-            done={async (msg) => {
+            saved={savings.some((s) => dialog !== 'new' && s.entry === dialog.id)}
+            move={(e) => {
               setDialog(null)
-              setNotice(msg)
-              await refresh()
+              setSaving({
+                entry: e.id,
+                amount: e.amount,
+                saved_on: e.paid_at.slice(0, 10),
+                place: 'SIP',
+                notes: e.merchant,
+              })
             }}
+            close={() => setDialog(null)}
+            done={done}
+          />
+        )}
+        {saving && (
+          <SavingEditor
+            saving={saving}
+            goals={goals}
+            me={me}
+            owner={members.find((m) => m.id === saving.saver) ?? me}
+            close={() => setSaving(null)}
+            done={done}
           />
         )}
         {notice && (

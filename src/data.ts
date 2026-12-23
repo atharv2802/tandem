@@ -37,7 +37,25 @@ export interface Capture {
   }
   rule: (Pick<Entry, 'category'> & { name: string }) | null
 }
+export interface Goal {
+  id: string
+  name: string
+  target: number
+}
+export interface Saving {
+  id: string
+  saver: string
+  amount: number
+  saved_on: string
+  kind: 'Saved' | 'Already saved' | 'Taken out'
+  place: string
+  goal: string | null
+  notes: string
+  entry: string | null
+}
 export interface Ledger {
+  savings: Saving[]
+  goals: Goal[]
   captures: Capture[]
   me: string
   connected: boolean

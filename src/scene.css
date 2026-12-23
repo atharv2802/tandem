@@ -180,7 +180,7 @@
   left: 0;
   bottom: 0;
   height: 400px;
-  width: calc(100% + var(--pan) * 4);
+  width: calc(100% + var(--pan) * 5);
   transform: translateX(calc(var(--stop) * var(--pan) * -1));
 }
 .range > svg:first-child {
@@ -248,13 +248,13 @@
   bottom: 27px;
   left: 0;
   display: flex;
-  width: 500%;
+  width: 600%;
   height: 190px;
-  transform: translateX(calc(var(--stop) * -20%));
+  transform: translateX(calc(var(--stop) * -100% / 6));
 }
 .cell {
   position: relative;
-  width: 20%;
+  flex: 1;
 }
 .place {
   position: absolute;
@@ -484,6 +484,23 @@
   fill: #ffd45e;
   stroke: #c48b22;
   stroke-width: 2;
+}
+.jar {
+  fill: none;
+  stroke: #c9f4ff;
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+[data-theme='light'] .jar {
+  stroke: #5b93a5;
+}
+.glass.inside {
+  opacity: 0.22;
+}
+.ridgeline {
+  stroke: #c48b22;
+  stroke-width: 3;
+  stroke-linecap: round;
 }
 .peg {
   stroke: #ffb45e;

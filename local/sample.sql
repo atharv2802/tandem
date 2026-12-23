@@ -63,3 +63,23 @@ values ('00000000-0000-4000-8000-000000000001','Sample receipt','',
     'category','Food','paid_at',to_char(now() at time zone 'Asia/Kolkata','YYYY-MM-DD"T"HH24:MI'),
     'reference','000000009876','account',''),
   'Found two amounts. Choose the amount paid.');
+
+-- Savings towards two goals, plus what was there before Tandem
+with g as (
+  insert into tandem.goals(name,target) values ('Cabin weekend',3000000),('Rainy day fund',15000000) returning id,name
+), d as (select (now() at time zone 'Asia/Kolkata')::date as today)
+insert into tandem.savings(saver,amount,saved_on,kind,place,goal,notes)
+select ('00000000-0000-4000-8000-00000000000' || p)::uuid, price*100, today-days, kind, place,
+  (select id from g where name=goal), note
+from d, (values
+(0,1,5000,'Saved','SIP',null,'Index fund'),
+(0,2,4000,'Saved','Bank','Cabin weekend',''),
+(1,1,3500,'Saved','Bank','Cabin weekend',''),
+(31,1,5000,'Saved','SIP',null,'Index fund'),
+(33,2,6000,'Saved','Bank','Cabin weekend',''),
+(36,2,10000,'Saved','Fixed deposit','Rainy day fund',''),
+(62,1,5000,'Saved','SIP',null,'Index fund'),
+(64,2,2000,'Taken out','Bank','Rainy day fund','New tyres'),
+(70,1,40000,'Already saved','Fixed deposit','Rainy day fund',''),
+(70,2,25000,'Already saved','Gold',null,'')
+) as s(days,p,price,kind,place,goal,note);

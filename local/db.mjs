@@ -40,6 +40,10 @@ const calls = {
   phone_authorized: ['$1', ['credential']],
   phone_token: ['$1', ['issue']],
   forget_merchant: ['$1', ['original_label']],
+  save_saving: ['$1::jsonb', ['item']],
+  delete_saving: ['$1', ['saving_id']],
+  save_goal: ['$1::jsonb', ['item']],
+  delete_goal: ['$1', ['goal_id']],
   save_profile: ['$1,$2::text[]', ['display_name', 'labels']],
   record_upi: ['$1,$2::jsonb,$3', ['credential', 'receipt', 'try_ai']],
   apply_vision: [

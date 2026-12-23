@@ -9,6 +9,7 @@ import {
   Globe,
   LogOut,
   Moon,
+  PiggyBank,
   ScanText,
   Smartphone,
   Sun,
@@ -34,6 +35,8 @@ export function Editor({
   capture,
   me,
   owner,
+  saved,
+  move,
   close,
   done,
 }: {
@@ -41,6 +44,8 @@ export function Editor({
   capture?: Capture
   me: Member
   owner: Member
+  saved: boolean // already moved to savings
+  move: (entry: Entry) => void
   close: () => void
   done: (message: string) => Promise<void>
 }) {
@@ -285,6 +290,13 @@ export function Editor({
                 </button>
               )}
             </div>
+          )}
+          {saved && <small>Counted in Savings.</small>}
+          {e && editable && !saved && e.kind !== 'Refund' && (
+            <button type="button" className="link" onClick={() => move(e)}>
+              <PiggyBank />
+              This was savings
+            </button>
           )}
           {capture && editable && (
             <div className="actions">

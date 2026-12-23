@@ -743,6 +743,47 @@ footer,
   display: block;
   width: 100%;
 }
+.saving .logo {
+  background: var(--mint);
+  color: var(--green);
+}
+/* A road to each goal, with the pair as far along as the savings. */
+.goal {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.goal:last-of-type {
+  border: 0;
+  padding-bottom: 0;
+}
+.goal .barlabel {
+  margin: 9px 0 3px;
+}
+.journey {
+  --wood: #8f6748;
+  --glow: transparent;
+  display: block;
+  position: relative;
+  height: 62px;
+  border-bottom: 3px solid var(--mint);
+}
+.journey svg {
+  position: absolute;
+  bottom: 0;
+}
+.journey .finish {
+  right: 0;
+  width: 30px;
+  height: 45px;
+}
+.journey .traveller {
+  width: 76px;
+  height: 58px;
+  overflow: visible;
+}
 .heat {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
