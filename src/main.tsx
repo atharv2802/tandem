@@ -236,7 +236,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
         (!account || (account === '__missing' ? !e.account : e.account === account)) &&
         (!kind || e.kind === kind) &&
         (!merchant || e.merchant === merchant) &&
-        [e.merchant, e.notes, e.reference]
+        [e.merchant, e.notes, e.reference, e.short_reference]
           .join(' ')
           .toLowerCase()
           .includes(query.trim().toLowerCase())

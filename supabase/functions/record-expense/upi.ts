@@ -84,9 +84,33 @@ function parseStamp(stamp: string) {
   return { date: year + '-' + pad(month) + '-' + pad(day), time: pad(hour) + ':' + m }
 }
 
+// The immediate success screen can omit the year, currency sign and all but
+// four reference digits. Only accept that combination in this exact context.
+const summaryPattern =
+  /^((?:₹|INR|Rs\.?)? *\d[\d,.]*)\nPaid Successfully[.! ✓✔✅\uFE0F]*\n(\d{1,2} [a-z]{3,9}),? +(\d{1,2}:\d{2} *[ap]m) *[•·.-]? *Ref\.? *No\.? *:? *(\d{4})$/im
+
+function recentStamp(day: string, time: string, now: Date) {
+  const india = now.getTime() + 330 * 60000
+  for (const instant of [india, india - 86400000]) {
+    const date = new Date(instant).toISOString().slice(0, 10)
+    const stamp = day + ' ' + date.slice(0, 4) + ', ' + time
+    if (parseStamp(stamp)?.date === date) return stamp
+  }
+}
+
+function summaryMerchant(details: string) {
+  const block =
+    /^\n(?:(?:[A-Z]{1,2})\n)?([^\n]+)(?:\n(Ltd\.?|Limited))?(?:\n[Vv⌄⌃])?\n(?:Balance\b|UPI Ref)/i.exec(
+      details,
+    )
+  if (!block) return ''
+  const name = [block[1], block[2]].filter(Boolean).join(' ')
+  return safePayee(name) ? name : ''
+}
+
 // Accept raw OCR and the earlier pre-filtered text. Drop all unrelated lines.
 // A status or payment identifier hidden in a footer must not override conflicting evidence.
-export function parseUPI(text: string) {
+export function parseUPI(text: string, now = new Date()) {
   const statusError = { error: 'Open the full receipt for a successful outgoing payment.' }
   const amountError = {
     error: 'Could not verify the amount. Show the full amount or add manually.',
@@ -107,14 +131,37 @@ export function parseUPI(text: string) {
     .join('\n')
   if (
     !raw ||
-    /\b(?:pending|processing|failed|declined|received|refunded|reversed|cancelled|canceled|unsuccessful|credited|refund|in progress|awaiting|collect request|payment request|requested money|request received|otp|pin|passcode|password|not successful|not paid|not completed|did not go through)\b/i.test(
+    /\b(?:pending|processing|failed|declined|received|refunded|reversed|cancelled|canceled|unsuccessful|credited|refund|in progress|awaiting|collect request|payment request|requested money|request received|otp|pin|passcode|password|not\s+(?:(?:transaction|payment)\s+)?(?:success(?:ful)?|paid|completed)|did not go through)\b/i.test(
       raw,
     )
   )
     return statusError
 
+  const summary = summaryPattern.exec(raw)
+  let normalized = raw
+  let summaryName = ''
+  if (summary) {
+    const [header, value, day, time] = summary
+    // A bare status-bar number could be the battery percentage. Require a
+    // text heading immediately above an amount that lost its currency sign.
+    if (/^\d/.test(value) && !/(?:^|\n)\p{L}[\p{L} ]{1,40}\n$/u.test(raw.slice(0, summary.index)))
+      return amountError
+    const stamp = recentStamp(day, time, now)
+    if (!stamp)
+      return {
+        error:
+          'Receipt has no year. Capture a payment from today or yesterday, or open its history.',
+      }
+    summaryName = summaryMerchant(raw.slice(summary.index + header.length))
+    normalized = raw
+      .replace(header, 'Amount: ' + value + '\nPaid Successfully\n' + stamp)
+      .replace(/^Bank A\/c *: */gim, '')
+      // The copy icon can be read as a separate letter after three groups.
+      .replace(/^(UPI Reference No\.?\n\d{4} \d{4} \d{4}) [I|]$/gim, '$1')
+  }
   // Some apps print the amount and recipient together. Isolate the amount before matching.
-  const input = raw
+  const input = normalized
+    .replace(/^((?:transaction|payment) successful) (?=\d{1,2}:)/gim, '$1\n')
     .replace(/^UPI transaction details:?$/gim, 'Transaction details')
     .replace(/^(?:payment|transaction) status *: *success(?:ful)?$/gim, 'Transaction successful')
     .replace(
@@ -149,10 +196,13 @@ export function parseUPI(text: string) {
   }
   // A partner bank in the footer can appear alongside the actual account.
   const accounts = maskedBanks.length ? maskedBanks : banks
-  const bank = accounts.length === 1 ? accounts[0] : ''
+  const bank = accounts.length === 1 && (!summary || maskedBanks.length) ? accounts[0] : ''
   const { success, reference, stamp, payee = '', hint = '' } = fields
-  if (!success) return statusError
-  if (!reference) return referenceError
+  if (!success)
+    return {
+      error: 'Could not read the success heading. Keep it visible with the payment details.',
+    }
+  if (!reference && !summary) return referenceError
   if (!fields.amount) return amountError
   // Do not combine the phone's status-bar clock with an unrelated date below it.
   if (!stamp || /^\d{1,2}:\d{2}\n\d{1,2}[ /-]/.test(input)) return stampError
@@ -169,8 +219,13 @@ export function parseUPI(text: string) {
     return amountError
   if (/^(?:UPI (?:ref|transaction|txn)|UTR\b|RRN\b|bank reference)/im.test(remainder))
     return { error: 'Found another possible UPI reference. Capture one payment or add manually.' }
-  const ref = reference.replace(/\D/g, '')
-  if (/^0{12}$/.test(ref)) return referenceError
+  const ref = reference?.replace(/\D/g, '')
+  if (ref && (/^0{12}$/.test(ref) || (summary && !ref.endsWith(summary[4])))) return referenceError
+  if (
+    summary &&
+    (/^Ref\.? *No\b/im.test(remainder) || /\bRef\.? *No\.? *: *\d{4}\b/im.test(remainder))
+  )
+    return conflict
 
   // A looser recipient label can contain a store/branch description. Pass only
   // that candidate, never the full line, sender block, amount or identifiers.
@@ -181,7 +236,7 @@ export function parseUPI(text: string) {
   ]
   if (descriptions.length > 1) return conflict
   const description = descriptions[0]?.[1]?.trim()
-  const label = payee.replace(new RegExp('^' + payeeLabel, 'i'), '').trim()
+  const label = summary ? summaryName : payee.replace(new RegExp('^' + payeeLabel, 'i'), '').trim()
   if (
     !label &&
     !/paid successfully|money sent/i.test(success) &&
@@ -207,9 +262,13 @@ export function parseUPI(text: string) {
     merchant: known ? recipient : merchant,
     bank,
     ...paid,
-    transaction_reference: ref,
+    ...(ref ? { transaction_reference: ref } : { short_reference: summary![4] }),
     category: known ?? categoryHint ?? 'Uncategorized',
-    needs_review: !known,
+    needs_review: !!summary || !known,
   }
-  return { receipt, candidate, tryAI: !known && !coded && Boolean(merchant || candidate) }
+  return {
+    receipt,
+    candidate,
+    tryAI: !summary && !known && !coded && Boolean(merchant || candidate),
+  }
 }

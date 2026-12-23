@@ -275,6 +275,189 @@ test('Pages accepts only authenticated merchant names and restricts model output
   assert.equal(calls, 1)
 })
 
+const summary = `9:15 A
+23
+paytm
+80
+Paid Successfully
+23 Dec, 09:14 AM • Ref.No: 0654
+PL
+Example Technologies P...
+V
+Balance
+Share
+SCRATCH & WIN
+Cover helps with the bills.
+Cashback`
+const expanded = summary.replace('Ref.No:', 'Ref. No:').replace(
+  'P...\nV',
+  `Pvt
+Ltd
+UPI Reference No.
+0000 0001 0654 I
+From
+Sample Sender
+UPI ID : sample@example
+Bank A/c : Bank of India - 1234
+Message
+UPIIntent`,
+)
+const captureTime = new Date('2026-12-23T03:45:00Z')
+test('compact success uses the receipt minute and keeps the short reference distinct', () => {
+  for (const input of [
+    summary,
+    summary.replace('\n80\n', '\n₹ 80\n').replace('Ref.No:', 'Ref. No:'),
+  ]) {
+    const parsed = parseUPI(input, captureTime)
+    assert.equal(parsed.receipt?.amount, 80, parsed.error)
+    assert.equal(parsed.receipt.date, '2026-12-23')
+    assert.equal(parsed.receipt.time, '09:14')
+    assert.equal(parsed.receipt.short_reference, '0654')
+    assert.equal(parsed.receipt.transaction_reference, undefined)
+    assert.equal(parsed.receipt.bank, '')
+    assert.equal(parsed.receipt.merchant, 'Example Technologies P...')
+    assert.equal(parsed.receipt.needs_review, true)
+    assert.equal(parsed.tryAI, false)
+  }
+  const full = parseUPI(expanded, captureTime)
+  assert.equal(full.receipt?.transaction_reference, '000000010654', full.error)
+  assert.equal(full.receipt.bank, 'Bank of India')
+  assert.equal(full.receipt.merchant, 'Example Technologies Pvt Ltd')
+  assert.doesNotMatch(JSON.stringify(full), /1234|@|Sender|Cashback/)
+  const midnight = parseUPI(summary.replace('23 Dec', '31 Dec'), new Date('2026-12-31T18:35:00Z'))
+  assert.equal(midnight.receipt?.date, '2026-12-31')
+})
+test('short references require an unambiguous recent outgoing summary', () => {
+  for (const input of [
+    summary.replace('Paid Successfully', 'Received Successfully'),
+    summary.replace('Paid Successfully', 'Pending'),
+    summary.replace('23 Dec', '21 Dec'),
+    summary.replace('23 Dec', '31 Feb'),
+    summary.replace('09:14', '13:14'),
+    summary.replace('0654', '065'),
+    summary.replace('80\n', ''),
+    summary.replace('paytm\n80\n', ''),
+    summary.replace('80\n', '.80\n'),
+    summary.replace('80\n', '55\n80\n'),
+    summary.replace('80\n', '₹55\n80\n'),
+    summary + '\nOTP 123456',
+    summary + '\nUPI PIN',
+    summary + '\nRefund pending',
+    summary + '\n' + summary,
+    expanded.replace('0001 0654', '0001 0655'),
+    expanded.replace('0001 0654', '0001 064'),
+    screen.replace('000000000101', '0654'),
+  ])
+    assert.ok(parseUPI(input, captureTime).error, input)
+})
+
+test('both orders of compact and expanded capture count once and retain real references', async () => {
+  const now = new Date(Date.now() + 330 * 60000)
+  const day = now.getUTCDate() + ' ' + now.toLocaleString('en', { month: 'short', timeZone: 'UTC' })
+  const capture = async (text) => (await post(upi(text.replace('23 Dec', day)))).json()
+  const compact = await capture(summary)
+  assert.equal(compact.status, 'review')
+  assert.match(compact.message, /₹80/)
+  const original = (await invoke(db, 0, 'ledger')).entries.find((e) => e.short_reference === '0654')
+  assert.equal(original.reference, null)
+  assert.equal(original.account, '')
+  assert.equal(original.amount, 8000)
+  assert.equal((await capture(summary)).status, 'duplicate')
+  assert.equal((await capture(expanded)).status, 'duplicate')
+  assert.equal((await capture(summary)).status, 'duplicate')
+  const full = expanded.replaceAll('0654', '0655')
+  assert.equal((await capture(full)).status, 'review')
+  assert.equal((await capture(summary.replace('0654', '0655'))).status, 'duplicate')
+  const rows = (await invoke(db, 0, 'ledger')).entries.filter(
+    (e) => e.reference?.endsWith('0654') || e.reference?.endsWith('0655') || e.short_reference,
+  )
+  assert.equal(rows.length, 2)
+  const updated = rows.find((e) => e.id === original.id)
+  assert.equal(updated.reference, '000000010654')
+  assert.equal(updated.account, 'Bank of India')
+  assert.doesNotMatch(updated.review, /Choose account/)
+  assert.equal(updated.merchant, 'Example Technologies Pvt Ltd')
+  assert.equal((await capture(full.replace('0001', '0002'))).status, 'review')
+})
+
+test('matching endings on two phones stay separate and edits survive recapture', async () => {
+  const other = await invoke(db, 1, 'phone_token', { issue: true })
+  const compact = parseUPI(summary.replace('0654', '0891'), captureTime).receipt
+  const full = parseUPI(expanded.replaceAll('0654', '0891'), captureTime).receipt
+  const upload = (credential, receipt) =>
+    invoke(db, -1, 'record_upi', { credential, receipt, try_ai: false }, 'service_role')
+  assert.equal((await upload(token, compact)).status, 'review')
+  assert.equal((await upload(other, compact)).status, 'review')
+  const { entries, me } = await invoke(db, 0, 'ledger')
+  const same = entries.filter((e) => e.short_reference === '0891')
+  assert.equal(same.length, 2)
+  const item = same.find((e) => e.payer === me)
+  await invoke(db, 0, 'save_entry', {
+    item: {
+      ...item,
+      merchant: 'Corrected',
+      account: 'Bank of India',
+      paid_at: '2026-12-23T09:15:00',
+    },
+    remember: false,
+  })
+  assert.equal((await upload(token, full)).status, 'duplicate')
+  assert.equal((await upload(token, compact)).status, 'duplicate')
+  const edited = (await invoke(db, 0, 'ledger')).entries.find((e) => e.id === item.id)
+  assert.equal(edited.merchant, 'Corrected')
+  assert.equal(edited.reference, '000000010891')
+  assert.equal(edited.review, '')
+})
+
+const transfer = `Transaction Successful
+09:39 pm on 7 Jan 2026
+Paid to
+Metro Cafe
+₹80
+Debited from
+HDFC Bank XX1234
+UTR: 000000000616`
+
+test('receipt headings tolerate navigation icons and a timestamp on the same line', async () => {
+  for (const title of [
+    '‹ Transaction Successful',
+    '< Transaction Successful',
+    '← Transaction Successful ✓',
+    'Payment Successful ✔️',
+    '✅ Transaction Successful',
+    'Transaction Successful 09:39 pm on 7 Jan 2026',
+  ]) {
+    const text = title.includes('09:39')
+      ? transfer.replace('Transaction Successful\n09:39', 'Transaction Successful 09:39')
+      : transfer.replace('Transaction Successful', title)
+    const result = parseUPI(text)
+    assert.equal(result.receipt?.time, '21:39', title)
+    assert.equal(result.receipt.amount, 80)
+    assert.equal(result.receipt.transaction_reference, '000000000616')
+  }
+  const result = await post(upi('‹ ' + transfer))
+  assert.equal((await result.json()).status, 'review')
+})
+
+test('a visible reference never overrides a negative or missing status', async () => {
+  for (const heading of [
+    'Transaction Not\nSuccessful',
+    'Not\nTransaction Successful',
+    'Transaction Unsuccessful',
+    'Transaction Pending',
+    'Transaction Failed',
+    'Payment Successful\nReceived from',
+    '‹ Transaction Successful\nRefund pending',
+    '‹ Transaction Successful\nUPI PIN',
+    '‹ Transaction Successful\nOTP 123456',
+    'Was your transaction successful?',
+    'Transaction details',
+  ]) {
+    const response = await post(upi(transfer.replace('Transaction Successful', heading)))
+    assert.equal(response.status, 422, heading)
+  }
+})
+
 test('different UPI layouts use one contract with no app name', async () => {
   const layouts = [
     [

@@ -66,24 +66,26 @@ Pages publishes the built site and the category function. The AI binding lives i
 Sign in to [Tandem](https://tandem-31s.pages.dev/) with the payer’s own account. Tap the household initials, then open **iPhone shortcut → Set up UPI capture**. Each person pairs their own phone.
 
 1. In **Shortcuts**, tap **+** and name the shortcut **Save to Tandem**. Add **Get Current App** and **If**. Set **Current App is** to your UPI app. For multiple apps, add one condition per app and select **Any**.
-2. Place **Open App** between **Otherwise** and **End If**. Choose your preferred payment app. Place steps 3 to 6 between **If** and **Otherwise**.
+2. Place steps 3 to 6 inside **If**. Remove **Otherwise** to do nothing outside your selected apps. To launch a preferred app instead, add **Open App** inside **Otherwise**.
 3. Add **Take Screenshot**, then **Extract Text from Image**. Select the screenshot as the input.
 4. Copy the **Upload address** from Tandem. Add **Get Contents of URL**, paste the address and set the method to **POST**. Under **Headers**, add `Authorization`. In Tandem, tap **Create token → Copy header**. Paste the complete value into the header. It includes `Bearer` and is shown only once. Keep the token and configured shortcut private.
 5. Set **Request Body** to **JSON**. Add one **Text** field named `receipt_text`. Tap its value, choose **Select Variable** and select the output of **Extract Text from Image**.
 6. Add **Get Dictionary Value**. Use `message` as the key and the output of **Get Contents of URL** as the dictionary. Add **Show Notification** with that dictionary value as the text.
 7. Save the shortcut. In iPhone **Settings → Action Button**, swipe to **Shortcut**, tap **Choose a Shortcut** and select **Save to Tandem**.
 
-Press and hold the Action Button to open your payment app. After payment, display the full success receipt and press and hold again. If the receipt is already open, one press and hold captures it. Never capture a PIN, OTP or sign-in screen. Allow the requested permissions and check the notification against **Transactions**.
+Never capture a PIN, OTP, or sign-in screen. After the payment succeeds, press and hold the Action Button on the receipt. Allow the requested permissions and check the notification against **Transactions**.
 
-Only `saved` and `review` create entries. Retrying the same UPI reference cannot add a second expense. A conflicting amount or payer flags the existing entry for review.
+If the screen shows **Paid Successfully** with a date, time, and four reference digits, you can capture it without expanding the details. Tandem accepts dates without a year for today and yesterday in India. Check the amount, merchant, and account in **Needs review**. For older payments, open a receipt that includes the year and full reference.
+
+Only `saved` and `review` create entries. Tandem checks full references across the household. For a partial reference, it compares the payer, payment minute, and last four digits. A matching expanded receipt with the same amount adds the full reference to the existing entry. A different amount flags the entry for review. Two payments from the same person in the same minute can share a reference ending. Check the ledger if you see an unexpected duplicate notification.
 
 The phone token identifies the payer. If two accounts share a bank, the shortcut may also send a configured `account_label` such as Secondary after matching masked digits locally. Missing accounts go to Review.
 
 ### What leaves the phone
 
-Supabase receives the full extracted text, which may include sender details and other text visible on screen. Capture only the receipt. The Edge Function authenticates the phone before reading the body, limits requests to 16 KiB and processes text in memory. Tandem does not log the body or store it in the ledger. The database receives structured transaction fields, including the payee, bank label and 12-digit reference.
+Supabase receives the full extracted text, which may include sender details and other text visible on screen. Capture only the receipt. The Edge Function authenticates the phone before reading the body, limits requests to 16 KiB and processes text in memory. Tandem does not log the body or store it in the ledger. The database receives structured transaction fields, including the payee, bank label, and full reference or its last four digits.
 
-The parser requires evidence of a successful outgoing payment, one amount, a payment timestamp and a labelled UPI reference. It checks amount words when present. Numeric dates use day first or ISO format. The parser rejects unsupported or conflicting details. Use manual entry in those cases. Verify the first few receipts from each app against payment history.
+The parser requires evidence of a successful outgoing payment, one amount, a payment timestamp, and a labelled UPI reference. Compact captures skip AI classification. It checks amount words when present. Numeric dates use day first or ISO format. The parser rejects unsupported or conflicting details. Use manual entry in those cases. Verify the first few receipts from each app against payment history.
 
 For unfamiliar merchants, Cloudflare Workers AI may receive a filtered recipient name or description, which can include a personal name. It can suggest a category or select a name that appears in the text. It cannot set the amount, reference, date, account or payer. Uncertain suggestions and model failures send otherwise valid expenses to Review. Saved merchant corrections still take priority.
 

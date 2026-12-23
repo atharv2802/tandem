@@ -19,6 +19,7 @@ export interface Entry {
   kind: 'Expense' | 'Refund' | 'Transfer'
   notes: string
   reference: string | null
+  short_reference?: string | null
   captured: boolean
   review: string
 }

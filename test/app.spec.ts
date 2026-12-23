@@ -147,6 +147,8 @@ test('UPI setup explains the direct text upload on a phone', async ({ page }) =>
   await expect(steps).toHaveCount(7)
   await expect(steps.nth(0)).toContainText('Get Current App')
   await expect(steps.nth(1)).toContainText('Open App')
+  await expect(steps.nth(1)).toContainText(/optional/i)
+  await expect(setup).toContainText(/last four digits/i)
   await expect(steps.nth(3)).toContainText('Create token')
   await expect(steps.nth(3)).toContainText('Authorization')
   await expect(steps.nth(4)).toContainText('receipt_text')

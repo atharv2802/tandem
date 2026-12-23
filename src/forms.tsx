@@ -137,7 +137,9 @@ export function Editor({
               name="reference"
               readOnly={e?.captured}
               defaultValue={e?.reference ?? ''}
-              placeholder="Optional · 12 digits"
+              placeholder={
+                e?.short_reference ? 'Ends in ' + e.short_reference : 'Optional · 12 digits'
+              }
               pattern="[0-9]{12}"
               inputMode="numeric"
             />
@@ -176,8 +178,8 @@ function UPISetup() {
     <details className="upi">
       <summary>Set up UPI capture</summary>
       <p>
-        Press and hold the Action Button to open your payment app. Once the payment succeeds, press
-        and hold again on the receipt to save it in Tandem.
+        Open any UPI app you’ve selected. Once the payment succeeds, press and hold the Action
+        Button on the receipt to save it in Tandem.
       </p>
       <p>
         Set this up on each iPhone while signed in to the payer’s own Tandem account. The phone
@@ -191,9 +193,10 @@ function UPISetup() {
           choose your UPI app. For multiple apps, add one condition per app and select <b>Any</b>.
         </li>
         <li>
-          <strong>Set the launch action</strong>
-          Between <b>Otherwise</b> and <b>End If</b>, add <b>Open App</b> and choose your preferred
-          UPI app. Put the actions in steps 3 to 6 between <b>If</b> and <b>Otherwise</b>.
+          <strong>Choose when to capture</strong>
+          Put steps 3 to 6 inside <b>If</b>. The <b>Otherwise</b> branch is optional. Remove it to
+          do nothing outside your selected apps, or add <b>Open App</b> there to launch a preferred
+          app.
         </li>
         <li>
           <strong>Read the receipt</strong>
@@ -230,9 +233,11 @@ function UPISetup() {
         </li>
       </ol>
       <p>
-        <b>First capture.</b> Open a successful outgoing payment with the amount, date, time and
-        12-digit UPI reference visible. Press and hold the Action Button once. Allow the requested
-        permissions, then check the notification and the entry in <b>Transactions</b>.
+        <b>First capture.</b> Keep the success heading, amount, date, time and reference visible.
+        Press and hold the Action Button once. Allow the requested permissions and check the
+        notification. If the receipt shows only the last four digits next to the payment time, check
+        the amount and choose the account in <b>Needs review</b>. For receipts without a year, use a
+        payment from today or yesterday in India.
       </p>
       <p>
         <b>Privacy.</b> Only capture the receipt. Never capture a PIN, OTP or sign-in screen.
