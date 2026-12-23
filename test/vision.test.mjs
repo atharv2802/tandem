@@ -62,7 +62,7 @@ async function post(
   } = {},
 ) {
   const service = (name, args) => invoke(db, -1, name, args, 'service_role')
-  let job
+  let job, id
   const res = await handleReceipt(
     new Request('http://test', {
       method: 'POST',
@@ -78,7 +78,7 @@ async function post(
         return read(retry)
       },
       classify,
-      enqueue: (args) => service('enqueue_capture', args),
+      enqueue: async (args) => (id = await service('enqueue_capture', args)),
       finish: (args) => service('finish_capture', args),
       waitUntil: (task) => {
         job = task
@@ -89,7 +89,7 @@ async function post(
     assert.equal((await res.json()).status, 'captured')
     assert.ok(job)
   }
-  return { status: res.status, job, outcome: immediate ? undefined : await job }
+  return { status: res.status, job, id, outcome: immediate ? undefined : await job }
 }
 test('vision reads before saving and retries one unusable response', async () => {
   const before = calls.length
@@ -202,7 +202,7 @@ test('acknowledgement follows storage and does not wait for AI', async () => {
 test('conflicting amounts remain recoverable with both choices and a timestamp', async () => {
   const res = await post(transfer.replace('·1,800', '·1,900').replace('872', '923'))
   assert.equal(res.outcome, 'failed')
-  const draft = (await invoke(db, 0, 'ledger')).captures[0].draft
+  const { draft } = (await invoke(db, 0, 'ledger')).captures.find((c) => c.id === res.id)
   assert.deepEqual(draft.amounts, [190000, 180000])
   assert.equal(draft.merchant, 'Local Cafe')
   assert.equal(draft.paid_at, '2026-12-10T15:23')
@@ -572,9 +572,9 @@ test('a contradicting or unreadable capture waits in Review with its screenshot'
     ['', /./],
     ['Hello', /./],
   ]) {
-    assert.equal((await post(input)).outcome, 'failed')
-    const { captures } = await invoke(db, 0, 'ledger')
-    const capture = captures.toSorted((a, b) => b.created_at.localeCompare(a.created_at))[0]
+    const { id, outcome } = await post(input)
+    assert.equal(outcome, 'failed')
+    const capture = (await invoke(db, 0, 'ledger')).captures.find((c) => c.id === id)
     assert.match(capture.reason, reason)
     assert.equal(await invoke(db, 0, 'capture_image', { capture_id: capture.id }), image)
     if (input.startsWith('9:39')) assert.deepEqual(capture.draft.amounts, [6000])
