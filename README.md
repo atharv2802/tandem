@@ -75,11 +75,11 @@ Sign in to [Tandem](https://tandem-31s.pages.dev/) with the payer’s own accoun
 
 Hide notifications. Never capture a PIN, OTP, or sign-in screen. After the payment succeeds, press and hold the Action Button on the receipt. Allow the requested permissions and check the notification against **Transactions**.
 
-If the screen shows **Paid Successfully** with a date, time, and four reference digits, you can capture it without expanding the details. Tandem accepts dates without a year for today and yesterday in India. Check the amount, merchant, and account in **Needs review**. For older payments, open a receipt that includes the year and full reference.
+If the screen shows **Paid Successfully** with a date, time, and four reference digits, you can capture it without expanding the details. Tandem accepts dates without a year for today and yesterday in India. Check the amount and merchant in **Needs review**. For older payments, open a receipt that includes the year and full reference.
 
-Only `saved` and `review` create entries. Tandem checks full references across the household. For a partial reference, it compares the payer, payment minute, and last four digits. A matching expanded receipt with the same amount adds the full reference to the existing entry. A different amount flags the entry for review. Two payments from the same person in the same minute can share a reference ending. Check the ledger if you see an unexpected duplicate notification.
+Only `saved` and `review` create entries. The editor and CSV show one **Reference No.** Tandem uses the printed UTR, UPI reference or transaction ID. If both a bank reference and an app ID appear, Tandem can recognize a repeat upload by either one across the household. For a partial reference, it compares the payer, payment minute, and last four digits. A matching expanded receipt with the same amount adds the full reference to the existing entry. A different amount flags the entry for review. Two payments from the same person in the same minute can share a reference ending. Check the ledger if you see an unexpected duplicate notification.
 
-The phone token identifies the payer. If two accounts share a bank, the shortcut may also send a configured `account_label` such as Secondary after matching masked digits locally. Missing accounts go to Review.
+The phone token identifies the payer. If two accounts share a bank, the shortcut may also send a configured `account_label` such as Secondary after matching masked digits locally. If Tandem cannot identify the account, it leaves the field blank. A missing account alone never sends a payment to Review.
 
 ### What leaves the phone
 
@@ -87,7 +87,7 @@ Supabase receives the screenshot and extracted text. Both can include names, acc
 
 Tandem may send both inputs to Cloudflare Workers AI. Tandem processes them in memory and stores only structured expense details. To send text alone, omit `receipt_image`. In that mode, Cloudflare may receive a filtered payee name or description.
 
-Tandem checks the outgoing payment status, amount, date, time, and reference. It ignores bank branding in the footer. On some layouts it asks vision to locate fields before saving. If the details conflict or remain unclear, check the notification and use manual entry.
+For screenshot uploads, Vision reads the payment status, direction, amount, recipient, date and time before Tandem saves the expense. Tandem checks those details against the receipt text and uses the printed reference and account information. It ignores bank branding in the footer. If Vision returns an unreadable response, Tandem retries once. If the payment still cannot be verified, open the full receipt or add the expense manually.
 
 Wait for the save notification before locking the phone. For an uncategorized payment, Tandem can check the payee and suggest a category in the background. AI cannot change the amount, reference, date, time, account, or payer of a saved expense. If the check fails, the expense stays in **Needs review**. Your corrections take priority.
 

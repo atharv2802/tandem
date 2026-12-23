@@ -19,6 +19,7 @@ export interface Entry {
   kind: 'Expense' | 'Refund' | 'Transfer'
   notes: string
   reference: string | null
+  app_reference?: string | null
   short_reference?: string | null
   captured: boolean
   review: string
@@ -75,6 +76,9 @@ export const money = (n: number) =>
   })
 export const monthTitle = (key: string) =>
   new Date(key + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+export function referenceNo(e: Entry) {
+  return e.reference ?? e.app_reference ?? (e.short_reference ? 'Ends in ' + e.short_reference : '')
+}
 export function exportCsv(rows: Entry[], members: Member[]) {
   const quote = (v: string) =>
     '"' + (/^[\s]*[=+@-]/.test(v) ? "'" : '') + v.replaceAll('"', '""') + '"'
@@ -87,7 +91,7 @@ export function exportCsv(rows: Entry[], members: Member[]) {
       'Account',
       'Type',
       'INR',
-      'UPI reference',
+      'Reference No.',
       'Notes',
     ],
     ...rows.map((e) => [
@@ -98,7 +102,7 @@ export function exportCsv(rows: Entry[], members: Member[]) {
       e.account,
       e.kind,
       (e.amount / 100).toFixed(2),
-      e.reference ?? '',
+      referenceNo(e),
       e.notes,
     ]),
   ]

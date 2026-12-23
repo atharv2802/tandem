@@ -197,7 +197,8 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
           <span className="label">
             <span>{e.merchant}</span>
             <small>
-              {date} · {e.account || 'Unassigned'}
+              {date}
+              {e.account && ' · ' + e.account}
               {page !== 'Home' && <span className="mobileCategory"> · {e.category}</span>}
               {e.review && <span className="reviewReason">{e.review}</span>}
             </small>
@@ -236,7 +237,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
         (!account || (account === '__missing' ? !e.account : e.account === account)) &&
         (!kind || e.kind === kind) &&
         (!merchant || e.merchant === merchant) &&
-        [e.merchant, e.notes, e.reference, e.short_reference]
+        [e.merchant, e.notes, e.reference, e.app_reference, e.short_reference]
           .join(' ')
           .toLowerCase()
           .includes(query.trim().toLowerCase())
@@ -360,8 +361,8 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
           </div>
           {page === 'Review' && (
             <p className="muted">
-              Across all months · Check the merchant, account and category. These payments already
-              count toward your totals.
+              Across all months · Check the flagged payment details. These payments already count
+              toward your totals.
             </p>
           )}
           {list(rows)}

@@ -125,7 +125,7 @@ function paymentFields(text: string) {
     .replace(/^(?:date & time|transaction date) *:?\n/gim, '')
     .replace(/(\d{1,2} [a-z]{3,9} \d{4}),\n(?=\d{1,2}:)/gi, '$1, ')
     .replace(/^Transaction ID(?=[ :.\n]+\d{12}\b)/gim, 'UPI Transaction ID')
-    .replace(/^Bank A\/c *: */gim, '')
+    .replace(/^Bank A[\/l]c *: */gim, '')
   if (
     /^Paid$/im.test(input) &&
     /^Banking Name *:?\n/im.test(input) &&
@@ -160,7 +160,7 @@ export function parseUPI(text: string, now = new Date()) {
   }
   const stampError = { error: 'Show the payment date and time together on the receipt.' }
   const referenceError = {
-    error: 'Expand payment details to show the 12-digit UPI reference or UTR.',
+    error: 'Show the transaction ID, 12-digit UPI reference or UTR.',
   }
   const conflict = { error: 'Found conflicting details. Capture just one payment or add manually.' }
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)) return statusError
@@ -174,12 +174,20 @@ export function parseUPI(text: string, now = new Date()) {
     .join('\n')
   if (
     !raw ||
-    /\b(?:pending|processing|failed|declined|received|refunded|reversed|cancelled|canceled|unsuccessful|credited|refund|in progress|awaiting|collect request|payment request|requested money|request received|otp|pin|passcode|password|sign in|log in|login|verification code|one.time password|not\s+(?:(?:transaction|payment)\s+)?(?:success(?:ful)?|paid|completed)|did not go through)\b/i.test(
+    /\b(?:pending|processing|failed|declined|received|refunded|reversed|cancelled|canceled|unsuccessful|credited|refund|in progress|awaiting|collect request|payment request|requested money|request received|otp|pin|passcode|password|sign in|log in|login|verification code|one.time password|not\s+(?:(?:transaction|payment)\s+)?(?:success(?:ful)?|paid|sent|completed)|unsent|unsuccessfully|denied|rejected|on hold|incomplete|did not go through)\b/i.test(
       raw,
     )
   )
     return statusError
 
+  // Keep a labelled app ID separate from the numeric UTR, even when both appear.
+  const ids = [
+    ...raw.matchAll(
+      /^(?:[\w.-]+ )?(?:transaction|txn) id *[:.]? *(?:\n *)?([a-z0-9][a-z0-9-]{7,47})(?: +copy)?$/gim,
+    ),
+  ].filter((m) => /[a-z]/i.test(m[1]) && /\d/.test(m[1]))
+  if (ids.length > 1) return conflict
+  const appId = ids[0]?.[1].toUpperCase()
   const summary = summaryPattern.exec(raw)
   let normalized = raw
   let summaryName = ''
@@ -202,7 +210,7 @@ export function parseUPI(text: string, now = new Date()) {
       .replace(/^(UPI Reference No\.?\n\d{4} \d{4} \d{4}) [I|]$/gim, '$1')
   }
   // Some apps print the amount and recipient together. Isolate the amount before matching.
-  const input = paymentFields(normalized)
+  const input = paymentFields(appId ? normalized.replace(ids[0][0], '') : normalized)
     .replace(/^((?:transaction|payment) successful) (?=\d{1,2}:)/gim, '$1\n')
     .replace(/^UPI transaction details:?$/gim, 'Transaction details')
     .replace(/^(?:payment|transaction) status *: *success(?:ful)?$/gim, 'Transaction successful')
@@ -243,15 +251,25 @@ export function parseUPI(text: string, now = new Date()) {
       ? accounts[0]
       : ''
   const { success, reference, stamp, payee = '', hint = '' } = fields
-  if (!success)
-    return {
-      error: 'Could not read the success heading. Keep it visible with the payment details.',
-    }
-  if (!reference && !summary) return referenceError
-  if (!fields.amount) return { ...amountError, locate: true }
+  const headingError = {
+    locate: true,
+    error: 'Could not read the success heading. Keep it visible with the payment details.',
+  }
+  const hasDebit = /^(?:paid|sent) to\b/i.test(payee) && /^debited from\b/im.test(input)
+  if (!success && !hasDebit) return headingError
+  if (!reference && !summary && !appId)
+    return /\bRef\.? *No\.? *:? *\d{4}$/im.test(raw)
+      ? { ...referenceError, locate: true }
+      : referenceError
+  if (
+    !fields.amount ||
+    /^[tR'’] *\d[\d,.]{0,14}$/im.test(input) ||
+    (hasDebit && /^\d[\d,.]{0,10}$/m.test(input.slice(input.search(/^(?:paid|sent) to\b/im))))
+  )
+    return { ...amountError, locate: true }
   // Do not combine the phone's status-bar clock with an unrelated date below it.
   if (!stamp) return { ...stampError, locate: true }
-  if (/^\d{1,2}:\d{2}\n\d{1,2}[ /-]/.test(input)) return stampError
+  if (/^\d{1,2}:\d{2}\n\d{1,2}[ /-]/.test(input) && /^\d{1,2}:/.test(stamp)) return stampError
   const amount = parseAmount(fields.amount, fields.words)
   const paid = parseStamp(stamp)
   if (!paid) return stampError
@@ -310,13 +328,17 @@ export function parseUPI(text: string, now = new Date()) {
     merchant: known ? recipient : merchant,
     bank,
     ...paid,
-    ...(ref ? { transaction_reference: ref } : { short_reference: summary![4] }),
+    ...(ref ? { transaction_reference: ref } : summary ? { short_reference: summary[4] } : {}),
+    ...(appId && { app_reference: appId }),
     category: known ?? categoryHint ?? 'Uncategorized',
     needs_review: !!summary || !known,
   }
-  return {
+  const parsed = {
     receipt,
     candidate,
     tryAI: !summary && !known && !coded && Boolean(merchant || candidate),
   }
+  // A debit and recipient identify a candidate, but only the screenshot
+  // can confirm success when the heading was lost in OCR.
+  return success ? parsed : { ...headingError, provisional: parsed }
 }

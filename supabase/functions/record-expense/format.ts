@@ -25,7 +25,7 @@ const masked = String.raw`[ \t]*[-–•*xX]+[ \t]*[xX*•]*\d{4}`
 export const payeeLabel = String.raw`(?:paid to|sent to|transferred to|to|payee|beneficiary|recipient)\b${gap}`
 
 const fields = {
-  success: String.raw`[‹<←+✓✔✅\uFE0F ]*(?:paid successfully|money sent(?: successfully)?|payment success(?:ful)?|transaction success(?:ful)?|success(?:ful)?|completed)[.!]?[ ✓✔✅\uFE0F]*`,
+  success: String.raw`[‹<←+✓✔✅\uFE0F ]*(?:(?:paid|sent) successfully|money sent(?: successfully)?|payment success(?:ful)?|transaction success(?:ful)?|success(?:ful)?|completed)[.!]?[ ✓✔✅\uFE0F]*`,
   amount: String.raw`(?:(?:amount|amount paid|you paid|paid|sent|payment amount)${gap}(?:${currency}|[·•])?|${currency})[ \t]*[0-9,.]+`,
   words: String.raw`Rupees? [a-z -]{1,150}Only`,
   hint: String.raw`(?:[^\w\r\n]|[a-z])?[ \t]*(?:${categories.join('|')})(?: +Edit)?`,

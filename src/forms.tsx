@@ -1,6 +1,16 @@
 import { useState, useRef, useEffect, type FormEvent } from 'react'
 import { LogOut, Moon, Sun, X } from 'lucide-react'
-import { demo, db, endpoint, rpc, localTime, type Ledger, type Member, type Entry } from './data'
+import {
+  demo,
+  db,
+  endpoint,
+  rpc,
+  localTime,
+  referenceNo,
+  type Ledger,
+  type Member,
+  type Entry,
+} from './data'
 import { Avatar, categories } from './shared'
 export function Editor({
   entry: e,
@@ -114,8 +124,8 @@ export function Editor({
             </label>
             <label>
               Account
-              <select name="account" required defaultValue={e?.account ?? 'Cash'}>
-                <option value="">Choose account</option>
+              <select name="account" defaultValue={e?.account ?? 'Cash'}>
+                <option value="">Unassigned</option>
                 {[...new Set(['Cash', ...owner.accounts, e?.account].filter(Boolean))].map((c) => (
                   <option key={c}>{c}</option>
                 ))}
@@ -132,16 +142,16 @@ export function Editor({
             />
           </label>
           <label>
-            UPI reference
+            Reference No.
             <input
               name="reference"
               readOnly={e?.captured}
-              defaultValue={e?.reference ?? ''}
-              placeholder={
-                e?.short_reference ? 'Ends in ' + e.short_reference : 'Optional · 12 digits'
+              defaultValue={e ? referenceNo(e) : ''}
+              placeholder="Optional · UTR or transaction ID"
+              pattern={
+                e?.captured ? undefined : '[0-9]{12}|(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9\\-]{8,48}'
               }
-              pattern="[0-9]{12}"
-              inputMode="numeric"
+              maxLength={48}
             />
           </label>
           <label>
@@ -240,8 +250,8 @@ function UPISetup() {
         Press and hold the Action Button once. Allow the requested permissions and check the
         notification before locking your phone. Tandem can check the category in the background
         after saving. If the receipt shows only the last four digits next to the payment time, check
-        the amount and choose the account in <b>Needs review</b>. For receipts without a year, use a
-        payment from today or yesterday in India.
+        the amount in <b>Needs review</b>. A missing bank stays blank and never requires review on
+        its own. For receipts without a year, use a payment from today or yesterday in India.
       </p>
       <p>
         <b>Privacy.</b> Only capture a completed payment. Hide notifications and never capture a

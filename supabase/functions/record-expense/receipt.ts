@@ -1,6 +1,6 @@
 import { parseUPI } from './upi.ts'
 import { categories, safePayee } from './format.ts'
-import { enrich, imageType, maxUpload, locatePayment, type Vision } from './vision.ts'
+import { enrich, imageType, maxUpload, readPayment, type Vision } from './vision.ts'
 
 type Result = {
   status: string
@@ -77,18 +77,18 @@ export async function handleReceipt(
           422,
           'Check receipt_image. Base64 encode the PNG or JPEG screenshot.',
         )
-      let parsed =
-        typeof text === 'string' &&
-        Object.keys(body).every(
-          (key) => key === 'receipt_text' || key === 'receipt_image' || key === 'account_label',
-        ) &&
-        (body.account_label === undefined ||
-          (typeof body.account_label === 'string' &&
-            /^[\p{L} ._-]{1,50}$/u.test(body.account_label))) &&
-        parseUPI(text)
-      if (!parsed) return reply('invalid', 422, 'Check the receipt_text field in your Shortcut.')
-      const locate = vision && image && 'locate' in parsed
-      if (locate) parsed = (await locatePayment(vision, text, image)) ?? parsed
+      if (
+        typeof text !== 'string' ||
+        Object.keys(body).some(
+          (key) => !['receipt_text', 'receipt_image', 'account_label'].includes(key),
+        ) ||
+        (body.account_label !== undefined &&
+          (typeof body.account_label !== 'string' ||
+            !/^[\p{L} ._-]{1,50}$/u.test(body.account_label)))
+      ) {
+        return reply('invalid', 422, 'Check the receipt_text field in your Shortcut.')
+      }
+      const parsed = image && vision ? await readPayment(vision, text, image) : parseUPI(text)
       if ('error' in parsed) return reply('invalid', 422, 'Not saved. ' + parsed.error)
       const { tryAI, candidate } = parsed
       const receipt = { ...parsed.receipt, account_label: body.account_label }
@@ -121,9 +121,7 @@ export async function handleReceipt(
         return reply('invalid', 422, 'Payment not saved. Check the receipt.')
       if (image && vision && result.vision_id) {
         vision.waitUntil(
-          enrich(vision, match[1], result.vision_id, receipt, text, image, !!locate).catch(
-            () => {},
-          ),
+          enrich(vision, match[1], result.vision_id, receipt.merchant).catch(() => {}),
         )
       }
       const message = [

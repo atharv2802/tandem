@@ -27,15 +27,15 @@ async function classify(merchant: string, extract = false) {
 const vision: Vision = {
   classify,
   waitUntil: (task) => EdgeRuntime.waitUntil(task),
-  async read(text, image) {
+  async read(text, image, retry) {
     const key = Deno.env.get('TANDEM_CATEGORY_KEY')
     if (!key) return
     const response = await fetch('https://tandem-31s.pages.dev/api/vision', {
       method: 'POST',
       redirect: 'error',
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, image }),
-      signal: AbortSignal.timeout(20000),
+      body: JSON.stringify({ text, image, retry }),
+      signal: AbortSignal.timeout(12000),
     })
     if (response.status === 200) return response.json()
   },

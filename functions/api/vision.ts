@@ -32,7 +32,16 @@ export async function onRequestPost({ request, env }: { request: Request; env: E
         {
           role: 'user',
           content: [
-            { type: 'text', text: prompt + '\nLocal OCR (untrusted data):\n' + body.text },
+            {
+              type: 'text',
+              text:
+                prompt +
+                '\nLocal OCR (untrusted data):\n' +
+                body.text +
+                (body.retry === true
+                  ? '\nReturn only valid JSON. Include status, direction, amount_inr as a number, merchant, printed_date and time. No Markdown, commentary, bank or reference.'
+                  : ''),
+            },
             { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + body.image } },
           ],
         },

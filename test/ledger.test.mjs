@@ -76,7 +76,7 @@ test('two phone identities, three accounts, reference uniqueness and owner edits
   )
   await call(0, 'forget_merchant', { original_label: 'test' })
   assert.equal((await ledger()).rules.length, 0)
-  assert.equal(await submit(b, { transaction_reference: '000000000005' }), 'review')
+  assert.equal(await submit(b, { transaction_reference: '000000000005' }), 'saved')
   await call(1, 'phone_token', { issue: false })
   assert.equal(await submit(b), 'unauthorized')
 })

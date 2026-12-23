@@ -94,7 +94,7 @@ test('a footer bank does not hide the masked account or leak its digits', async 
   assert.equal(parseUPI('YES BANK\n' + input).receipt.bank, 'Bank Of India')
   assert.equal((await (await post(upi(input))).json()).status, 'duplicate')
 })
-test('ambiguous account names leave the account for review', async () => {
+test('ambiguous banks stay blank without requiring review', async () => {
   for (const [i, banks] of [
     'Bank Of India\nYES BANK',
     'Bank Of India - 9876\nHDFC Bank XX1234',
@@ -103,7 +103,7 @@ test('ambiguous account names leave the account for review', async () => {
       .replace('Bank Of India - 9876', banks)
       .replace('101 Copy', 612 + i + ' Copy')
     const result = await (await post(upi(input))).json()
-    assert.equal(result.status, 'review')
+    assert.equal(result.status, 'saved')
     assert.equal(parseUPI(input).receipt.bank, '')
   }
 })
