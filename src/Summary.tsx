@@ -34,6 +34,7 @@ const palette = [
   '#8f9299',
 ]
 const percent = (amount: number, total: number) => Math.round((100 * amount) / total)
+const wholeRupees = (n: number) => Math.round(n / 100) * 100
 const compact = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 })
 function heading(title: string, link: string, onClick: () => void) {
   return (
@@ -71,6 +72,7 @@ export default function Summary({
   details: () => void
   open: (selection?: Selection) => void
 }) {
+  const [highlight, setHighlight] = useState('')
   const [dailyMode, setDaily] = useState(false)
   const [by, setBy] = useState<'category' | 'account'>('category')
   const daily = analytics && dailyMode
@@ -221,7 +223,7 @@ export default function Summary({
                   dot={({ cx, cy, index }) =>
                     index === days - 1 ? (
                       <g key={index}>
-                        <circle cx={cx} cy={cy} r={9} fill="#4caa8435" />
+                        <circle className="endPoint" cx={cx} cy={cy} r={9} fill="#4caa8435" />
                         <circle
                           cx={cx}
                           cy={cy}
@@ -254,59 +256,61 @@ export default function Summary({
   if (!analytics) {
     const amounts = members.map((m) => paid(rows, m))
     const split = amounts.every((n) => n >= 0) && total > 0
+    const selected = groups.find((g) => g.name === highlight)
+    function showCategory(category: string) {
+      setHighlight('')
+      open({ category, kind: 'Expense' })
+    }
     let offset = 0
     return (
       <>
-        <div className="grid">
-          <section className="wallet">
-            <div className="flex kicker">
-              Household spending
-              <button aria-label={hidden ? 'Show amounts' : 'Hide amounts'} onClick={mask}>
-                {hidden ? <EyeOff /> : <Eye />}
-              </button>
-            </div>
-            <h2 className={total >= 10000000 || total <= -10000000 ? 'sum large' : 'sum'}>
-              {fmt(total)}
-            </h2>
-            <div className="compare flex">{compare(total, baseline.total)}</div>
-            <div className="split">
-              {split && (
-                <div className="splitbar">
-                  {amounts.map((amount, i) => (
-                    <i key={i} style={{ flex: amount }} />
-                  ))}
-                </div>
-              )}
-              <div className="pair">
-                {members.map((m, i) => (
-                  <button className="who" key={m.id} onClick={() => open({ payer: m.id })}>
-                    <Avatar member={m} alt={i > 0} />
-                    <div>
-                      <b>
-                        {m.name}{' '}
-                        {split && (
-                          <span>
-                            ·{' '}
-                            {i === 1 && amounts.length === 2
-                              ? 100 - percent(amounts[0], total)
-                              : percent(amounts[i], total)}
-                            %
-                          </span>
-                        )}
-                      </b>
-                      <strong>{fmt(amounts[i])}</strong>
-                    </div>
-                  </button>
+        <section className="wallet">
+          <div className="flex kicker">
+            Household spending
+            <button aria-label={hidden ? 'Show amounts' : 'Hide amounts'} onClick={mask}>
+              {hidden ? <EyeOff /> : <Eye />}
+            </button>
+          </div>
+          <h2 className={total >= 10000000 || total <= -10000000 ? 'sum large' : 'sum'}>
+            {fmt(total)}
+          </h2>
+          <div className="compare flex">{compare(total, baseline.total)}</div>
+          <div className="split">
+            {split && (
+              <div className="splitbar">
+                {amounts.map((amount, i) => (
+                  <i key={i} style={{ flex: amount }} />
                 ))}
               </div>
+            )}
+            <div className="pair">
+              {members.map((m, i) => (
+                <button className="who" key={m.id} onClick={() => open({ payer: m.id })}>
+                  <Avatar member={m} alt={i > 0} />
+                  <div>
+                    <b>
+                      {m.name}{' '}
+                      {split && (
+                        <span>
+                          ·{' '}
+                          {i === 1 && amounts.length === 2
+                            ? 100 - percent(amounts[0], total)
+                            : percent(amounts[i], total)}
+                          %
+                        </span>
+                      )}
+                    </b>
+                    <strong>{fmt(amounts[i])}</strong>
+                  </div>
+                </button>
+              ))}
             </div>
-          </section>
-          {chart()}
-        </div>
+          </div>
+        </section>
         <div className="grid low">
           <section className="panel">
             {heading('Recent transactions', 'View all', () => open())}
-            {list(rows.slice(0, 5))}
+            {list(rows.slice(0, 6))}
           </section>
           <section className="panel">
             {heading('By category', 'Details', details)}
@@ -314,7 +318,11 @@ export default function Summary({
               empty
             ) : (
               <>
-                <div className="mix">
+                <div
+                  className="mix"
+                  onMouseLeave={() => setHighlight('')}
+                  onBlur={() => setHighlight('')}
+                >
                   <div className="donut">
                     <svg viewBox="0 0 120 120" aria-hidden>
                       {groups.map(({ name, total }, i) => {
@@ -329,7 +337,10 @@ export default function Summary({
                             r="50"
                             pathLength="100"
                             stroke={palette[i % palette.length]}
-                            strokeWidth="15"
+                            strokeWidth={selected?.name === name ? 19 : 15}
+                            opacity={!selected || selected.name === name ? 1 : 0.35}
+                            onMouseEnter={() => setHighlight(name)}
+                            onClick={() => showCategory(name)}
                             strokeDasharray={Math.max(0.1, span - 0.65) + ' 100'}
                             strokeDashoffset={-start}
                             fill="none"
@@ -338,16 +349,20 @@ export default function Summary({
                       })}
                     </svg>
                     <div>
-                      <b>{purchases.length}</b>
-                      <small>{purchases.length === 1 ? 'payment' : 'payments'}</small>
+                      <b>{selected ? percent(selected.total, gross) + '%' : purchases.length}</b>
+                      <small>
+                        {selected?.name ?? (purchases.length === 1 ? 'payment' : 'payments')}
+                      </small>
                     </div>
                   </div>
                   <div className="list">
                     {groups.map(({ name, total }, i) => (
                       <button
                         key={name}
-                        className="item"
-                        onClick={() => open({ category: name, kind: 'Expense' })}
+                        className={selected?.name === name ? 'item highlighted' : 'item'}
+                        onMouseEnter={() => setHighlight(name)}
+                        onFocus={() => setHighlight(name)}
+                        onClick={() => showCategory(name)}
                       >
                         <i className="dot" style={{ background: palette[i % palette.length] }} />
                         {name}
@@ -367,6 +382,7 @@ export default function Summary({
             )}
           </section>
         </div>
+        {chart()}
         {note}
       </>
     )
@@ -387,17 +403,17 @@ export default function Summary({
     <>
       <div className="metrics">
         {metric('Total spent', fmt(total), compare(total, baseline.total))}
-        {metric('Daily average', fmt(Math.round(average)), compare(average, baseline.average))}
+        {metric('Daily average', fmt(wholeRupees(average)), compare(average, baseline.average))}
         {metric(
           'Payments',
           String(purchases.length),
           compare(purchases.length, baseline.purchases.length),
         )}
         {days < length
-          ? metric('Month-end estimate', fmt(Math.round(average * length)), 'At this daily pace')
+          ? metric('Month-end estimate', fmt(wholeRupees(average * length)), 'At this daily pace')
           : metric(
               'Average payment',
-              purchases.length ? fmt(Math.round(gross / purchases.length)) : '—',
+              purchases.length ? fmt(wholeRupees(gross / purchases.length)) : '—',
               'Before refunds',
             )}
       </div>
@@ -474,9 +490,9 @@ export default function Summary({
                   style={{
                     gridColumn: i === 0 ? current.offset + 1 : undefined,
                     background: amount
-                      ? 'color-mix(in srgb, ' + tint + ' ' + (15 + 85 * ratio) + '%, #edf5ed)'
+                      ? 'color-mix(in srgb, ' + tint + ' ' + (15 + 85 * ratio) + '%, var(--soft))'
                       : 'var(--soft)',
-                    color: amount ? (ratio > 0.45 ? 'white' : '#183c33') : undefined,
+                    color: amount ? (ratio > 0.45 ? 'white' : 'var(--ink)') : undefined,
                   }}
                   onClick={() => dayFilter(i + 1)}
                 >
@@ -486,7 +502,7 @@ export default function Summary({
             })}
           </div>
           <small>
-            Deeper greens mean more spent.{refunds && ' Brown marks net refunds.'} Select a day to
+            Stronger greens mean more spent.{refunds && ' Brown marks net refunds.'} Select a day to
             see transactions.
           </small>
         </section>

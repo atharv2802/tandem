@@ -2,21 +2,23 @@
 
 A little expense tracker for two. Hold the Action Button after a UPI payment and Tandem adds the receipt to your shared household. See who paid, what you spent, and where the month went.
 
+A sprout and a bunny ride a tandem through the month. Their spot on the road is today's date, and every page is a stop along the way.
+
 **[Try the demo](https://tandem-31s.pages.dev/demo/)** · [Pair an iPhone](docs/setup.md#pair-each-iphone) · [Host your own](docs/setup.md)
 
-![Tandem in dark mode showing monthly spending, each person’s share, and recent purchases](docs/overview.png)
+![Two small creatures ride a tandem under a night sky, beside the month’s spending, each person’s share, and recent purchases](docs/overview.png)
 
 <details>
 <summary>See analytics and receipt review</summary>
 
-<img alt="Monthly trends and spending calendar" src="docs/analytics.png" width="68%">
-<img alt="Receipt review on a phone" src="docs/review.png" width="28%">
+<img alt="The pair with a telescope above monthly trends and a spending calendar" src="docs/analytics.png" width="68%">
+<img alt="The pair at a campfire above the receipts to review, on a phone" src="docs/review.png" width="28%">
 
 </details>
 
 ## From receipt to ledger
 
-Each phone has its own token, so Tandem knows who paid. **Payment captured** means the upload is safe in the private inbox. You can lock your phone while Tandem checks the receipt and looks for duplicates.
+Each phone has its own token, so Tandem knows who paid. **Payment captured** means the upload is safe in the private inbox. You can lock your phone while Tandem reads the receipt and looks for duplicates. Your press confirms the payment, so the receipt needs no success banner.
 
 ![Architecture showing the iPhone Shortcut sending receipts to a Supabase Edge Function, which checks them with Cloudflare Workers AI and stores drafts and expenses in Postgres. The web app reads and updates the household data.](docs/architecture.png)
 

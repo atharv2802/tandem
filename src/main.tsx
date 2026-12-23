@@ -1,6 +1,15 @@
-import { net, shiftMonth } from './analytics'
+import { groupPurchases, net, shiftMonth, summarize } from './analytics'
 import type { Selection } from './Summary'
-import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight,
@@ -21,6 +30,7 @@ import {
   Plus,
   Sun,
 } from 'lucide-react'
+import Scene, { Outro, stops, still, Tale } from './Scene'
 import { Avatar, MerchantIcon } from './shared'
 import { Editor, Preferences } from './forms'
 import {
@@ -44,7 +54,7 @@ function applyTheme(dark: boolean) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
   document
     .querySelector('meta[name="theme-color"]')!
-    .setAttribute('content', dark ? '#101916' : '#f6f8f5')
+    .setAttribute('content', dark ? '#0a1030' : '#a9d9ea')
 }
 applyTheme(localStorage.theme !== 'light')
 
@@ -74,6 +84,7 @@ function Login() {
   }
   return (
     <main className="center">
+      <Scene />
       <form className="panel login" onSubmit={login}>
         <Logo />
         <h1>Welcome back</h1>
@@ -148,6 +159,7 @@ function App() {
   if (!state || (!demo && state.me !== session))
     return (
       <div className="center">
+        <Scene />
         <Logo />
         {err ? (
           <>
@@ -169,6 +181,32 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
   const me = members.find((m) => m.id === data.me)!
   const [page, setPage] = useState<Page>('Home'),
     [month, setMonth] = useState(localTime().slice(0, 7))
+  const content = useRef<HTMLElement>(null)
+  const activeTab = useRef<HTMLButtonElement>(null)
+  const lastTab = useRef<HTMLButtonElement | null>(null)
+  useLayoutEffect(() => {
+    const from = lastTab.current
+    const to = activeTab.current
+    lastTab.current = to
+    if (still()) return
+
+    const reveal = content.current!.animate(
+      [
+        { opacity: 0.45, transform: 'translateY(12px)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' },
+    )
+    if (from && to) {
+      const shift = from.offsetLeft - to.offsetLeft
+      const scale = from.offsetWidth / to.offsetWidth
+      to.querySelector('.navPill')!.animate(
+        [{ transform: `translateX(${shift}px) scaleX(${scale})` }, { transform: 'none' }],
+        { duration: 330, easing: 'cubic-bezier(.22,.85,.25,1)' },
+      )
+    }
+    return () => reveal.cancel()
+  }, [page])
   const [selection, setSelection] = useState<Selection>({})
   const [filters, setFilters] = useState(false)
   const [hidden, setHidden] = useState(false)
@@ -198,6 +236,44 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
     window.scrollTo(0, 0)
   }
   const fmt = hidden ? () => '₹••••' : money
+  const { current } = summarize(entries, month, today)
+  const monthName = monthTitle(month).split(' ')[0]
+  const ongoing = today.startsWith(month)
+  /* What the pair say on each page, drawn from the household's own numbers. */
+  function tales(): string[] {
+    const { purchases, days, length, daily, total } = current
+    if (page === 'Settings') return ['The bike is on the stand. Tune anything you like.']
+    if (page === 'Review')
+      return reviewCount
+        ? [
+            `${reviewCount} ${reviewCount === 1 ? 'receipt' : 'receipts'} on the line. Pick one to sort it.`,
+          ]
+        : ['All sorted. We might nap.']
+    if (!purchases.length) return [`A quiet road. No payments in ${monthName}.`]
+    const shops = groupPurchases(purchases, 'merchant')
+    const biggest = purchases.reduce((a, b) => (b.amount > a.amount ? b : a))
+    const peak = Math.max(...daily)
+    if (page === 'Analytics')
+      return [
+        `${monthName} ${daily.indexOf(peak) + 1} was the costliest day: ${fmt(peak)}.`,
+        `${daily.filter((n) => !n).length} of ${days} days had no spending.`,
+      ]
+    if (page === 'Transactions')
+      return [
+        `${purchases.length} ${purchases.length === 1 ? 'payment' : 'payments'} at ${shops.length} ${shops.length === 1 ? 'place' : 'places'} in ${monthName}.`,
+        `The last stop was ${purchases[0].merchant}.`,
+      ]
+    return [
+      ongoing
+        ? days === length
+          ? `Last day of ${monthName}!`
+          : `Day ${days} of ${length}. ${length - days} to go.`
+        : `We finished ${monthName} at ${fmt(total)}.`,
+      `Biggest stop: ${biggest.merchant}, ${fmt(biggest.amount)}.`,
+      ...(dark ? ['Each star is a day. Higher means more spent.'] : []),
+    ]
+  }
+  const progress = (current.days - 1) / (current.length - 1)
   function list(rows: Entry[]) {
     if (!rows.length)
       return (
@@ -294,7 +370,14 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
                       <span className="label">
                         <span>{c.draft.merchant || 'Unidentified payment'}</span>
                         <small>
-                          {member.name} · {localTime(new Date(c.created_at)).replace('T', ' · ')}
+                          {member.name} ·{' '}
+                          {new Date(c.created_at).toLocaleString('en-GB', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: 'numeric',
+                            minute: '2-digit',
+                            hour12: true,
+                          })}
                         </small>
                         <small>{c.reason}</small>
                       </span>
@@ -436,151 +519,164 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
   }
   return (
     <>
-      <header className="mast">
-        <div className="head shell">
-          <button onClick={() => navigate('Home')}>
-            <Logo />
-          </button>
-          <nav className="nav">
-            {pages.map((name, i) => {
-              const Icon = icons[i]
-              return (
-                <button
-                  key={name}
-                  className={page === name ? 'on' : ''}
-                  aria-current={page === name ? 'page' : undefined}
-                  onClick={() => navigate(name)}
-                >
-                  <Icon />
-                  {name}
-                  {name === 'Review' && reviewCount > 0 && (
-                    <b className={failed.length ? 'badge failed' : 'badge'}>{reviewCount}</b>
-                  )}
-                </button>
-              )
-            })}
-          </nav>
-          <div className="right">
-            <button
-              className="theme"
-              aria-label={dark ? 'Use light theme' : 'Use dark theme'}
-              onClick={toggleTheme}
-            >
-              {dark ? <Sun /> : <Moon />}
+      {showcase && (
+        <div className="demoBanner">Demo household · Fictional data · Refresh to reset</div>
+      )}
+      <div className="world" data-page={page} style={{ '--progress': progress } as CSSProperties}>
+        <Scene
+          stop={stops.indexOf(page)}
+          progress={progress}
+          waiting={reviewCount}
+          daily={current.daily}
+          length={current.length}
+        />
+        <header className="mast">
+          <div className="head shell">
+            <button onClick={() => navigate('Home')}>
+              <Logo />
             </button>
-            <div className="line" />
-            <button
-              aria-label="Settings"
-              title={'Settings · ' + me.name}
-              onClick={() => navigate('Settings')}
-            >
-              <span className="flex">
-                {members.map((m, i) => (
-                  <Avatar key={m.id} member={m} alt={i > 0} />
-                ))}
-              </span>
-              <ChevronDown />
-            </button>
-          </div>
-        </div>
-      </header>
-      <main className="shell">
-        {showcase && (
-          <div className="demoBanner">Demo household · Fictional data · Refresh to reset</div>
-        )}
-        <div className="title">
-          <h1>{page === 'Home' ? 'Overview' : page === 'Review' ? 'Needs review' : page}</h1>
-          {page !== 'Settings' && (
-            <div className="controls">
-              {page !== 'Review' && !custom && (
-                <div className="month">
+            <nav className="nav">
+              {pages.map((name, i) => {
+                const Icon = icons[i]
+                return (
                   <button
-                    aria-label="Previous month"
-                    disabled={month === '1900-01'}
-                    onClick={() => setMonth(shiftMonth(month, -1))}
+                    key={name}
+                    ref={page === name ? activeTab : null}
+                    className={page === name ? 'on' : ''}
+                    aria-current={page === name ? 'page' : undefined}
+                    onClick={() => navigate(name)}
                   >
-                    <ChevronLeft />
+                    {page === name && <span className="navPill" aria-hidden />}
+                    <Icon />
+                    {name}
+                    {name === 'Review' && reviewCount > 0 && (
+                      <b className={failed.length ? 'badge failed' : 'badge'}>{reviewCount}</b>
+                    )}
                   </button>
-                  <label className="date">
-                    <CalendarDays />
-                    {monthTitle(month)}
-                    <input
-                      type="month"
-                      aria-label="Month"
-                      min="1900-01"
-                      max={today.slice(0, 7)}
-                      value={month}
-                      onChange={(e) => {
-                        if (e.target.value && e.target.validity.valid) setMonth(e.target.value)
-                      }}
-                      onClick={(e) => {
-                        try {
-                          e.currentTarget.showPicker()
-                        } catch {}
-                      }}
-                    />
-                  </label>
-                  <button
-                    aria-label="Next month"
-                    disabled={month >= today.slice(0, 7)}
-                    onClick={() => setMonth(shiftMonth(month, 1))}
-                  >
-                    <ChevronRight />
-                  </button>
-                </div>
-              )}
-              <button className="btn" aria-label="Add expense" onClick={() => setDialog('new')}>
-                <Plus />
-                Add expense
+                )
+              })}
+            </nav>
+            <div className="right">
+              <button
+                className="theme"
+                aria-label={dark ? 'Use light theme' : 'Use dark theme'}
+                onClick={toggleTheme}
+              >
+                {dark ? <Sun /> : <Moon />}
+              </button>
+              <div className="line" />
+              <button
+                aria-label="Settings"
+                title={'Settings · ' + me.name}
+                onClick={() => navigate('Settings')}
+              >
+                <span className="flex">
+                  {members.map((m, i) => (
+                    <Avatar key={m.id} member={m} alt={i > 0} />
+                  ))}
+                </span>
+                <ChevronDown />
               </button>
             </div>
+          </div>
+        </header>
+        <main ref={content} className="shell">
+          <div className="title">
+            <h1>{page === 'Home' ? 'Overview' : page === 'Review' ? 'Needs review' : page}</h1>
+            {page !== 'Settings' && (
+              <div className="controls">
+                {page !== 'Review' && !custom && (
+                  <div className="month">
+                    <button
+                      aria-label="Previous month"
+                      disabled={month === '1900-01'}
+                      onClick={() => setMonth(shiftMonth(month, -1))}
+                    >
+                      <ChevronLeft />
+                    </button>
+                    <label className="date">
+                      <CalendarDays />
+                      {monthTitle(month)}
+                      <input
+                        type="month"
+                        aria-label="Month"
+                        min="1900-01"
+                        max={today.slice(0, 7)}
+                        value={month}
+                        onChange={(e) => {
+                          if (e.target.value && e.target.validity.valid) setMonth(e.target.value)
+                        }}
+                        onClick={(e) => {
+                          try {
+                            e.currentTarget.showPicker()
+                          } catch {}
+                        }}
+                      />
+                    </label>
+                    <button
+                      aria-label="Next month"
+                      disabled={month >= today.slice(0, 7)}
+                      onClick={() => setMonth(shiftMonth(month, 1))}
+                    >
+                      <ChevronRight />
+                    </button>
+                  </div>
+                )}
+                <button className="btn" aria-label="Add expense" onClick={() => setDialog('new')}>
+                  <Plus />
+                  Add expense
+                </button>
+              </div>
+            )}
+          </div>
+          <Tale key={page + month} lines={tales()} side={progress < 0.5 ? 'right' : 'left'} />
+          {page === 'Settings' ? (
+            <Preferences data={data} me={me} dark={dark} toggle={toggleTheme} refresh={refresh} />
+          ) : page === 'Transactions' || page === 'Review' ? (
+            transactions()
+          ) : (
+            <Suspense fallback={<div className="empty">Loading spending…</div>}>
+              <Summary
+                entries={entries}
+                members={members}
+                month={month}
+                today={today}
+                analytics={page === 'Analytics'}
+                hidden={hidden}
+                mask={() => setHidden(!hidden)}
+                fmt={fmt}
+                list={list}
+                details={() => navigate('Analytics')}
+                open={(filter) => navigate('Transactions', filter)}
+              />
+            </Suspense>
           )}
-        </div>
-        {page === 'Settings' ? (
-          <Preferences data={data} me={me} dark={dark} toggle={toggleTheme} refresh={refresh} />
-        ) : page === 'Transactions' || page === 'Review' ? (
-          transactions()
-        ) : (
-          <Suspense fallback={<div className="empty">Loading spending…</div>}>
-            <Summary
-              entries={entries}
-              members={members}
-              month={month}
-              today={today}
-              analytics={page === 'Analytics'}
-              hidden={hidden}
-              mask={() => setHidden(!hidden)}
-              fmt={fmt}
-              list={list}
-              details={() => navigate('Analytics')}
-              open={(filter) => navigate('Transactions', filter)}
-            />
-          </Suspense>
+          {demo && !showcase && (
+            <footer>Local demo · Fictional data resets when the server restarts</footer>
+          )}
+        </main>
+        <Outro />
+        {dialog && (
+          <Editor
+            entry={dialog !== 'new' && 'amount' in dialog ? dialog : undefined}
+            capture={dialog !== 'new' && 'draft' in dialog ? dialog : undefined}
+            me={me}
+            owner={dialog === 'new' ? me : members.find((m) => m.id === dialog.payer)!}
+            close={() => setDialog(null)}
+            done={async (msg) => {
+              setDialog(null)
+              setNotice(msg)
+              await refresh()
+            }}
+          />
         )}
-        {demo && !showcase && (
-          <footer>Local demo · Fictional data resets when the server restarts</footer>
+        {notice && (
+          <div role="status" className="notice">
+            <Check />
+            {notice}
+          </div>
         )}
-      </main>
-      {dialog && (
-        <Editor
-          entry={dialog !== 'new' && 'amount' in dialog ? dialog : undefined}
-          capture={dialog !== 'new' && 'draft' in dialog ? dialog : undefined}
-          me={me}
-          owner={dialog === 'new' ? me : members.find((m) => m.id === dialog.payer)!}
-          close={() => setDialog(null)}
-          done={async (msg) => {
-            setDialog(null)
-            setNotice(msg)
-            await refresh()
-          }}
-        />
-      )}
-      {notice && (
-        <div role="status" className="notice">
-          <Check />
-          {notice}
-        </div>
-      )}
+      </div>
     </>
   )
 }

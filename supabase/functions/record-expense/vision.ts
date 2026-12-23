@@ -1,5 +1,5 @@
 import { safePayee } from './format.ts'
-import { normalizeDate, parseStamp, parseUPI } from './upi.ts'
+import { normalizeDate, parseStamp, parseUPI, unpaid } from './upi.ts'
 
 export const maxUpload = 5 * 1024 * 1024
 
@@ -23,6 +23,10 @@ export type Vision = {
   ) => Promise<Record<string, unknown> | undefined>
 }
 
+// The model does not have to see a success heading, only nothing that contradicts it.
+export const contradicts = (answer: Record<string, unknown>) =>
+  answer.status === 'failed' || answer.status === 'pending' || answer.direction === 'incoming'
+
 type Receipt = Exclude<ReturnType<typeof parseUPI>, { error: string }>['receipt']
 
 // Never use a model-supplied reference or bank. Both come from labelled receipt text.
@@ -45,7 +49,7 @@ function verifiedMerchant(receipt: Receipt, text: string, merchant: string) {
 }
 
 // Repair only the OCR around a candidate. The model must independently
-// confirm the outgoing payment, amount, timestamp and payee before we save it.
+// confirm the amount, timestamp and payee before we save it.
 export function repairFields(text: string) {
   let source = text
     .normalize('NFKC')
@@ -97,14 +101,12 @@ export async function readPayment(vision: Vision, text: string, image: string) {
   if (!source) return invalid
 
   // Screen out private or conflicting captures before sending anything to AI.
-  const evidence = parseUPI(source)
-  const parsed = 'provisional' in evidence ? evidence.provisional : evidence
+  const parsed = parseUPI(source)
   const prices = [...source.matchAll(/(?:₹|\bINR\b|\bRs\.?) *\d[\d,.]*/gi)]
   if (
     'error' in parsed &&
     (!('locate' in parsed) ||
       prices.length !== 1 ||
-      !/^(?:paid to|sent to|debited from|paid successfully|money sent)\b/im.test(source) ||
       !/\b\d{1,2}:\d\d\b/.test(source) ||
       !/\b\d{1,2}(?:st|nd|rd|th)? [a-z]{3,9} (?:\d{2}|\d{4})\b/i.test(source))
   )
@@ -113,11 +115,9 @@ export async function readPayment(vision: Vision, text: string, image: string) {
   for (const retry of [false, true]) {
     const answer = await vision.read(text, image, retry).catch(() => undefined)
     if (!answer) continue
-    const { status, direction, merchant, amount_inr, printed_date, time } = answer
-    if (status === 'failed' || status === 'pending' || direction === 'incoming') return invalid
+    if (contradicts(answer)) return unpaid
+    const { merchant, amount_inr, printed_date, time } = answer
     if (
-      status !== 'success' ||
-      direction !== 'outgoing' ||
       typeof merchant !== 'string' ||
       !merchant.trim() ||
       typeof printed_date !== 'string' ||

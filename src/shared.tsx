@@ -39,6 +39,15 @@ export const categories: Record<string, typeof Coffee> = {
 export function Avatar({ member, alt = false }: { member: Member; alt?: boolean }) {
   return (
     <span title={member.name} aria-label={member.name} className={'av ' + (alt ? 's' : '')}>
+      <svg viewBox="0 0 30 18" aria-hidden>
+        <path
+          d={
+            alt
+              ? 'M7 20C1 12 0 1 5 0s7 9 8 18ZM17 18C17 8 20-1 25 0s4 12-2 20Z'
+              : 'M14 20q-1-5 0-9C7 12 3 8 2 3c7-1 11 1 13 6C17 2 22 0 29 1c-1 7-6 11-13 10q-1 5 0 9Z'
+          }
+        />
+      </svg>
       {member.name[0].toUpperCase()}
     </span>
   )

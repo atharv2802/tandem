@@ -147,7 +147,7 @@ test('unsafe inputs are rejected and ambiguous receipts stay out of totals', asy
     transfer + '\nAmount: ₹88',
   ]) {
     const res = await post(input)
-    if (/OTP|PIN|Failed|Received/.test(input)) assert.equal(res.status, 422)
+    if (/OTP|PIN/.test(input)) assert.equal(res.status, 422)
     else assert.equal(res.outcome, 'failed', input)
   }
   assert.equal((await post(paid, { credential: '0'.repeat(64) })).status, 401)
@@ -366,9 +366,7 @@ test('recovery requires independent evidence and rejects conflicting or unsafe r
     assert.equal(
       (await post(input, { read: async () => (input.includes('600') ? sentAnswer : debitAnswer) }))
         .outcome,
-      /Pending|Failed|Received|Refunded|OTP|PIN|Not sent|Cancelled/.test(input)
-        ? undefined
-        : 'failed',
+      /OTP|PIN/.test(input) ? undefined : 'failed',
       input,
     )
   assert.equal(calls.length, count)
@@ -504,4 +502,50 @@ test('a compact receipt with a lost ellipsis still upgrades to the full merchant
   assert.equal(matches.length, 1)
   assert.equal(matches[0].merchant, 'Sample Shop Pvt Ltd')
   assert.equal(matches[0].account, 'Bank of India')
+})
+
+test('the payer confirms the payment, so a receipt needs no success heading', async () => {
+  const unsure = { status: 'unknown', direction: 'unknown' }
+  for (const [input, answer, ref] of [
+    [paid.replace('Paid\n', '').replace('871', '761'), response, '000000000761'],
+    [
+      transfer
+        .replace('Transaction Successful\n', '')
+        .replace('872', '762')
+        .replace('T1234', 'T7761'),
+      { ...debitAnswer, amount_inr: 1800 },
+      '000000000762',
+    ],
+    [
+      sent
+        .replace('<- Sent Successfully\n', '')
+        .replace('951', '763')
+        .replace('Example Recipient', 'Harbour Books'),
+      { ...sentAnswer, merchant: 'Harbour Books' },
+      '000000000763',
+    ],
+  ]) {
+    const result = await post(input, { read: async () => ({ ...answer, ...unsure }) })
+    assert.match(result.outcome, /saved|review/, input)
+    const entry = (await ledger()).find((e) => e.reference === ref)
+    assert.equal(entry.amount, answer.amount_inr * 100)
+    assert.equal(entry.merchant, answer.merchant)
+  }
+})
+test('a contradicting or unreadable capture waits in Review with its screenshot', async () => {
+  const before = await ledger()
+  for (const [input, reason] of [
+    [paid.replace('871', '971') + '\nCashback received', /pending, failed or incoming/],
+    ['', /./],
+    ['Hello', /./],
+  ]) {
+    assert.equal((await post(input)).outcome, 'failed')
+    const { captures } = await invoke(db, 0, 'ledger')
+    const capture = captures.toSorted((a, b) => b.created_at.localeCompare(a.created_at))[0]
+    assert.match(capture.reason, reason)
+    assert.equal(await invoke(db, 0, 'capture_image', { capture_id: capture.id }), image)
+    if (input.startsWith('9:39')) assert.deepEqual(capture.draft.amounts, [6000])
+    await invoke(db, 0, 'resolve_capture', { capture_id: capture.id, item: null })
+  }
+  assert.deepEqual(await ledger(), before)
 })

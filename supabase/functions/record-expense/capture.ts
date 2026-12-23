@@ -1,6 +1,6 @@
 import { categories, payeeLabel, receiptPattern, safePayee } from './format.ts'
 import { parseStamp, parseUPI } from './upi.ts'
-import { readPayment, repairFields, type Vision } from './vision.ts'
+import { contradicts, readPayment, repairFields, type Vision } from './vision.ts'
 
 type Input = { ocr: string; photo: string; account_label: string | null }
 type Job = Input & { attempt: number }
@@ -22,12 +22,7 @@ export type Inbox = Vision & {
 export function draftFields(text: string) {
   const raw = repairFields(text) ?? text
   const parsed = parseUPI(raw)
-  const r =
-    'receipt' in parsed
-      ? parsed.receipt
-      : 'provisional' in parsed
-        ? parsed.provisional.receipt
-        : undefined
+  const r = 'receipt' in parsed ? parsed.receipt : undefined
   const fields = [...raw.matchAll(receiptPattern)].map((m) => m.groups!)
   const unique = (key: string) => {
     const values = fields.map((f) => f[key]).filter(Boolean)
@@ -72,8 +67,8 @@ export async function processCapture(inbox: Inbox, id: string, job: Job) {
         const answer = await inbox.read(job.ocr, job.photo, true).catch(() => undefined)
         const amount = answer?.amount_inr
         const verified =
-          answer?.status === 'success' &&
-          answer.direction === 'outgoing' &&
+          answer &&
+          !contradicts(answer) &&
           typeof amount === 'number' &&
           amounts.some((n) => n / 100 === amount)
         return await finish(

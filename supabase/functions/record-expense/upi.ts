@@ -86,10 +86,10 @@ export function parseStamp(stamp: string) {
   return { date: year + '-' + pad(month) + '-' + pad(day), time: pad(hour) + ':' + m }
 }
 
-// The immediate success screen can omit the year, currency sign and all but
+// The immediate confirmation screen can omit the year, currency sign and all but
 // four reference digits. Only accept that combination in this exact context.
 const summaryPattern =
-  /^((?:₹|INR|Rs\.?)? *\d[\d,.]*)\nPaid Successfully[.! ✓✔✅\uFE0F]*\n(\d{1,2} [a-z]{3,9}),? +(\d{1,2}:\d{2} *[ap]m) *[•·.-]? *Ref\.? *No\.? *:? *(\d{4})$/im
+  /^((?:₹|INR|Rs\.?)? *\d[\d,.]*)\n(?:(?:Paid|Sent) Successfully[.! ✓✔✅\uFE0F]*\n)?(\d{1,2} [a-z]{3,9}),? +(\d{1,2}:\d{2} *[ap]m) *[•·.-]? *Ref\.? *No\.? *:? *(\d{4})$/im
 
 function recentStamp(day: string, time: string, now: Date) {
   const india = now.getTime() + 330 * 60000
@@ -126,11 +126,7 @@ function paymentFields(text: string) {
     .replace(/(\d{1,2} [a-z]{3,9} \d{4}),\n(?=\d{1,2}:)/gi, '$1, ')
     .replace(/^Transaction ID(?=[ :.\n]+\d{12}\b)/gim, 'UPI Transaction ID')
     .replace(/^Bank A[\/l]c *: */gim, '')
-  if (
-    /^Paid$/im.test(input) &&
-    /^Banking Name *:?\n/im.test(input) &&
-    !/^Paid to\b/im.test(input)
-  ) {
+  if (/^Banking Name *:?\n/im.test(input) && !/^Paid to\b/im.test(input)) {
     input = input
       .replace(/^Paid$/im, 'Payment successful')
       .replace(/^Banking Name *:?\n/im, 'Paid to\n')
@@ -151,6 +147,15 @@ function paymentFields(text: string) {
   return input
 }
 
+// The payer only captures completed payments, so a missing success heading is
+// fine. A receipt that says otherwise waits in Review.
+export const unpaid = {
+  error: 'The receipt mentions a pending, failed or incoming payment. Check it before saving.',
+}
+const unpaidPattern =
+  /\b(?:pending|processing|failed|declined|received|refunded|reversed|cancelled|canceled|unsuccessful|credited|refund|in progress|awaiting|collect request|payment request|requested money|request received|not\s+(?:(?:transaction|payment)\s+)?(?:success(?:ful)?|paid|sent|completed)|unsent|unsuccessfully|denied|rejected|on hold|incomplete|did not go through)\b/i
+
+// Private screens never leave this function.
 export function screenReceipt(text: string) {
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)) return
   const raw = text
@@ -162,20 +167,17 @@ export function screenReceipt(text: string) {
     .filter(Boolean)
     .join('\n')
   if (
-    !raw ||
-    /\b(?:pending|processing|failed|declined|received|refunded|reversed|cancelled|canceled|unsuccessful|credited|refund|in progress|awaiting|collect request|payment request|requested money|request received|otp|pin|passcode|password|sign in|log in|login|verification code|one.time password|not\s+(?:(?:transaction|payment)\s+)?(?:success(?:ful)?|paid|sent|completed)|unsent|unsuccessfully|denied|rejected|on hold|incomplete|did not go through)\b/i.test(
+    /\b(?:otp|pin|passcode|password|sign in|log in|login|verification code|one.time password)\b/i.test(
       raw,
     )
   )
     return
-
   return raw
 }
 
 // Accept raw OCR and the earlier pre-filtered text. Drop all unrelated lines.
 // A status or payment identifier hidden in a footer must not override conflicting evidence.
 export function parseUPI(text: string, now = new Date()) {
-  const statusError = { error: 'Open the full receipt for a successful outgoing payment.' }
   const amountError = {
     error: 'Could not verify the amount. Show the full amount or add manually.',
   }
@@ -185,7 +187,9 @@ export function parseUPI(text: string, now = new Date()) {
   }
   const conflict = { error: 'Found conflicting details. Capture just one payment or add manually.' }
   const raw = screenReceipt(text)
-  if (!raw) return statusError
+  if (raw === undefined)
+    return { error: 'This looks like a private screen. Capture only the receipt.' }
+  if (unpaidPattern.test(raw)) return unpaid
 
   // Keep a labelled app ID separate from the numeric UTR, even when both appear.
   const ids = [
@@ -257,13 +261,8 @@ export function parseUPI(text: string, now = new Date()) {
     accounts.length === 1 && (maskedBanks.length || (!summary && !/^Powered by\b/im.test(input)))
       ? accounts[0]
       : ''
-  const { success, reference, stamp, payee = '', hint = '' } = fields
-  const headingError = {
-    locate: true,
-    error: 'Could not read the success heading. Keep it visible with the payment details.',
-  }
+  const { success = '', reference, stamp, payee = '', hint = '' } = fields
   const hasDebit = /^(?:paid|sent) to\b/i.test(payee) && /^debited from\b/im.test(input)
-  if (!success && !hasDebit) return headingError
   if (!reference && !summary && !appId)
     return /\bRef\.? *No\.? *:? *\d{4}$/im.test(raw)
       ? { ...referenceError, locate: true }
@@ -340,12 +339,9 @@ export function parseUPI(text: string, now = new Date()) {
     category: known ?? categoryHint ?? 'Uncategorized',
     needs_review: !!summary || !known,
   }
-  const parsed = {
+  return {
     receipt,
     candidate,
     tryAI: !summary && !known && !coded && Boolean(merchant || candidate),
   }
-  // A debit and recipient identify a candidate, but only the screenshot
-  // can confirm success when the heading was lost in OCR.
-  return success ? parsed : { ...headingError, provisional: parsed }
 }

@@ -15,7 +15,7 @@ npm run dev -- --host 127.0.0.1 --port 5193
 
 Leave the Supabase environment variables unset. Open the local address printed by Vite. Under **Settings**, switch between the two sample members. The demo runs the migration in an in-memory PGlite database with simulated auth. It resets when the dev server restarts. Use fictional data only. The demo endpoint only runs in development.
 
-- **Home** shows monthly net spending, each person’s share, recent transactions and purchases by category. Select the eye to hide amounts on the dashboard and lists. Transaction details and CSV exports still contain the amounts.
+- **Home** shows monthly net spending, each person’s share, recent transactions and purchases by category. The pair stand at today’s date on the road. In dark mode, each star in the line above them is one day, and a higher star means more spent. Tap the pair to hear a fact about the month. Select the eye to hide amounts on the dashboard and lists. Transaction details and CSV exports still contain the amounts.
 - **Analytics** compares this month through today in India with the same days last month. Completed months use full totals. The month-end estimate multiplies average daily net spending by the days in the month. Select a person, category, account, day or merchant to see matching transactions. The trend and calendar include refunds. Category, account and merchant breakdowns show purchases before refunds.
 - **Transactions** supports date ranges, payer, account, category, search and CSV export. Enter positive amounts and pick Expense, Refund or Transfer. Refunds reduce spending in the month received. Transfers do not count.
 - **Review** includes all months. **Failed to record** holds receipts outside your totals. Open one to view the image, correct the details, retry or discard it. **Needs confirmation** holds recorded payments that already count. Fix the merchant, account or category. Check **Remember for both of us** to rename and recategorize future matching labels. A correction applies across the household using the original label, ignoring case and outer spaces. Avoid saving a rule for a generic label used by unrelated merchants.
@@ -100,7 +100,7 @@ Open **Settings → Action Button** on the iPhone. Swipe to **Shortcut**, tap **
 
 Hide notifications before capturing a receipt. Never capture a PIN, OTP, or sign-in screen.
 
-After a successful outgoing payment, keep the receipt visible and hold the Action Button. Allow the requested permissions. Wait for **Payment captured** before locking your phone. Tandem now has a copy and can finish checking the payment in the background.
+Once a payment is done, keep the receipt visible and hold the Action Button. Your press confirms the payment, so the receipt doesn't need a success banner. Allow the requested permissions. Wait for **Payment captured** before locking your phone. Tandem now has a copy and can finish checking the payment in the background.
 
 ### 4. Check the result
 
@@ -120,9 +120,9 @@ A missing bank stays blank and never triggers review by itself. If two accounts 
 
 Supabase receives the screenshot and extracted text. Both can include names, account details, and notifications. The Edge Function authenticates the phone before reading the upload. It accepts PNG or JPEG screenshots, up to 5 MiB for the whole JSON request and 16 KiB for the extracted text. For a large screenshot, add **Convert Image** to JPEG before **Base64 Encode**. Use the original screenshot for text extraction.
 
-Tandem checks the text for sensitive screens and unsuccessful or incoming payments before queuing a screenshot. These checks depend on what the phone can read. Tandem stores eligible screenshots and extracted text in a private Supabase table before acknowledging the upload. Members can open a receipt in Review. Only the payer can fix, retry or discard it. A job already accepted can finish after sign-out or token rotation.
+Tandem refuses text that looks like a PIN, OTP, or sign-in screen before storing anything. This check depends on what the phone can read. Tandem stores all other screenshots and extracted text in a private Supabase table before acknowledging the upload. Members can open a receipt in Review. Only the payer can fix, retry or discard it. A job already accepted can finish after sign-out or token rotation.
 
-Cloudflare Workers AI may receive the screenshot and text. Tandem checks the amount, recipient, timestamp and direction against the receipt. An unreadable model response gets one retry. If amounts conflict, a manual AI retry can suggest one visible amount. The payer must confirm before it counts. If verification fails, the draft stays in **Failed to record**. After two minutes, an interrupted job becomes available for manual recovery. Resolving, discarding or matching a duplicate removes the receipt and raw text from the active database. Unresolved drafts remain until you act.
+Cloudflare Workers AI may receive the screenshot and text. Tandem checks the amount, recipient and timestamp against the receipt. If the receipt mentions a pending, failed or incoming payment, it waits in **Failed to record** for the payer to decide. An unreadable model response gets one retry. If amounts conflict, a manual AI retry can suggest one visible amount. The payer must confirm before it counts. If verification fails, the draft stays in **Failed to record**. After two minutes, an interrupted job becomes available for manual recovery. Resolving, discarding or matching a duplicate removes the receipt and raw text from the active database. Unresolved drafts remain until you act.
 
 The older text-only shortcut processes synchronously without a receipt inbox. In this mode Cloudflare may receive a filtered payee name or description. Neither flow can recover a request that never reaches Tandem.
 

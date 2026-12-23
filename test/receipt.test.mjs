@@ -126,7 +126,7 @@ test('rejections identify the unreadable field without echoing receipt data', as
     ['101 Copy', '10 Copy', /12-digit UPI reference/i],
     ['21 Dec', '31 Feb', /date and time/i],
     ['Eighty', 'Eight', /amount/i],
-    ['Paid Successfully', 'Pending', /successful outgoing payment/i],
+    ['Paid Successfully', 'Pending', /pending, failed or incoming/i],
     ['·80', '·80\nAmount\n₹800', /multiple amounts/i],
   ]) {
     const response = await post(upi(screen.replace(from, to)))
@@ -439,7 +439,7 @@ test('receipt headings tolerate navigation icons and a timestamp on the same lin
   assert.equal((await result.json()).status, 'review')
 })
 
-test('a visible reference never overrides a negative or missing status', async () => {
+test('a visible reference never overrides a negative status, and a missing one is fine', async () => {
   for (const heading of [
     'Transaction Not\nSuccessful',
     'Not\nTransaction Successful',
@@ -450,11 +450,14 @@ test('a visible reference never overrides a negative or missing status', async (
     '‹ Transaction Successful\nRefund pending',
     '‹ Transaction Successful\nUPI PIN',
     '‹ Transaction Successful\nOTP 123456',
-    'Was your transaction successful?',
-    'Transaction details',
   ]) {
     const response = await post(upi(transfer.replace('Transaction Successful', heading)))
     assert.equal(response.status, 422, heading)
+  }
+  for (const heading of ['Transaction details', '']) {
+    const { receipt } = parseUPI(transfer.replace('Transaction Successful', heading))
+    assert.equal(receipt?.amount, 80, heading)
+    assert.equal(receipt.transaction_reference, '000000000616')
   }
 })
 

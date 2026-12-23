@@ -464,9 +464,10 @@ function UPISetup() {
         </li>
       </ol>
       <p>
-        <b>First capture.</b> Keep the success heading, amount, date, time, and reference visible.
-        Hold the Action Button and allow the requested permissions. Wait for <b>Payment captured</b>{' '}
-        before locking your phone. Tandem checks the receipt in the background.
+        <b>First capture.</b> Once the payment is done, keep the recipient, amount, date, time, and
+        reference visible. Hold the Action Button and allow the requested permissions. Wait for{' '}
+        <b>Payment captured</b> before locking your phone. Tandem checks the receipt in the
+        background.
       </p>
       <p>
         <b>Failed to record</b> holds receipts outside your totals. Open the receipt in Review to

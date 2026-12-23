@@ -90,13 +90,12 @@ export async function handleReceipt(
       }
       if (image && inbox) {
         const raw = screenReceipt(text)
-        if (
-          !raw ||
-          !/\b(?:paid|sent|debited|success(?:ful|fully)?|completed|UTR|RRN|UPI ref(?:erence)?|transaction ID)\b/i.test(
-            raw,
+        if (raw === undefined)
+          return reply(
+            'invalid',
+            422,
+            'This looks like a private screen. Capture only the receipt.',
           )
-        )
-          return reply('invalid', 422, 'Only capture a successful outgoing payment.')
         const input = { ocr: raw, photo: image, account_label: body.account_label ?? null }
         const id = await inbox.enqueue({
           ...input,
