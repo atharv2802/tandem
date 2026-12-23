@@ -120,15 +120,16 @@ function drawScene(canvas: HTMLCanvasElement, { paper, height }: ReturnType<type
   const full = PAPER.y + height + 38
   const pen = sheet(canvas, WIDTH, full)
   const sky = pen.createLinearGradient(0, 0, 0, full)
-  sky.addColorStop(0, '#11183a')
-  sky.addColorStop(0.62, '#25305f')
-  sky.addColorStop(1, '#4b4a86')
+  sky.addColorStop(0, '#23265c')
+  sky.addColorStop(0.44, '#7d4a86')
+  sky.addColorStop(0.8, '#e98263')
+  sky.addColorStop(1, '#ffc27a')
   const shade = pen.createLinearGradient(0, PAPER.y, 0, PAPER.y + 34)
   shade.addColorStop(0, '#0006')
   shade.addColorStop(1, '#0000')
   const slot = pen.createLinearGradient(0, 34, 0, 56)
-  slot.addColorStop(0, '#070b1c')
-  slot.addColorStop(1, '#39446f')
+  slot.addColorStop(0, '#120f2c')
+  slot.addColorStop(1, '#5a4a86')
   return (out: number) => {
     pen.fillStyle = sky
     pen.fillRect(0, 0, WIDTH, full)

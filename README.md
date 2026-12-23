@@ -6,7 +6,7 @@ A sprout and a bunny ride a tandem through the month. Their spot on the road is 
 
 **[Try the demo](https://tandem-31s.pages.dev/demo/)** · [Pair an iPhone](docs/setup.md#pair-each-iphone) · [Host your own](docs/setup.md)
 
-![Two small creatures ride a tandem under a night sky, beside the month’s spending, each person’s share, and recent purchases](docs/overview.png)
+![Two small creatures ride a tandem at sunset, beside the month’s spending, each person’s share, and recent purchases](docs/overview.png)
 
 <details>
 <summary>See analytics, savings and receipt review</summary>

@@ -41,12 +41,8 @@ test('shared household on a phone', async ({ page }) => {
   await expect(page.locator('.rule')).toContainText('Test kitchen')
   await button('Forget Test kitchen').click()
   await expect(page.locator('.rule')).toHaveCount(0)
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await button('Light mode').click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await page.getByRole('button', { name: /Switch to Mira/ }).click()
   await expect(page.locator('.wallet')).toBeVisible()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await button('Transactions').click()
   await page.getByPlaceholder('Search transactions').fill('Test kitchen')
   await page.locator('.entry').click()
@@ -218,20 +214,6 @@ test('a failed capture can be corrected on a phone without a bank', async ({ pag
   await expect(page.locator('.entry')).toContainText('₹280')
   await page.getByRole('button', { name: 'Settings' }).click()
   await expect(page.locator('.rule').filter({ hasText: 'Mango Tree Café' })).toHaveCount(1)
-})
-
-test('dark by default, with an explicit theme choice that survives reload', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'light' })
-  await page.goto('/')
-  const html = page.locator('html')
-  await expect(html).toHaveAttribute('data-theme', 'dark')
-  await page.getByRole('button', { name: 'Use light theme' }).click()
-  await page.reload()
-  await expect(html).toHaveAttribute('data-theme', 'light')
-  await page.getByRole('button', { name: 'Use dark theme' }).click()
-  await page.reload()
-  await expect(html).toHaveAttribute('data-theme', 'dark')
-  await expect(page.getByRole('button', { name: 'Use light theme' })).toBeVisible()
 })
 
 test('category shares follow focus and a ring segment opens matching payments', async ({

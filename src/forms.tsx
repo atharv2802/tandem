@@ -8,11 +8,9 @@ import {
   FileCode,
   Globe,
   LogOut,
-  Moon,
   PiggyBank,
   ScanText,
   Smartphone,
-  Sun,
   X,
 } from 'lucide-react'
 import {
@@ -573,14 +571,10 @@ function Notifications({ partner }: { partner: string }) {
 export function Preferences({
   data,
   me,
-  dark,
-  toggle,
   refresh,
 }: {
   data: Ledger
   me: Member
-  dark: boolean
-  toggle: () => void
   refresh: () => Promise<void>
 }) {
   const [secret, setSecret] = useState(''),
@@ -768,10 +762,6 @@ export function Preferences({
       </section>
       <section className="panel">
         <h2>{demo ? 'Demo household' : 'Your session'}</h2>
-        <button onClick={toggle}>
-          {dark ? <Sun /> : <Moon />}
-          {dark ? 'Light' : 'Dark'} mode
-        </button>
         {demo ? (
           data.members.map((m, i) => (
             <button

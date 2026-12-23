@@ -26,10 +26,8 @@ import {
   ListChecks,
   ChevronDown,
   ListFilter,
-  Moon,
   PiggyBank,
   Plus,
-  Sun,
 } from 'lucide-react'
 import Scene, { Backdrop, Maker, Outro, RIDE, stops, still, Tale, type News } from './Scene'
 import { Avatar, MerchantIcon } from './shared'
@@ -53,14 +51,6 @@ import { startByDefault } from './push'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/manrope'
 import './style.css'
-
-function applyTheme(dark: boolean) {
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-  document
-    .querySelector('meta[name="theme-color"]')!
-    .setAttribute('content', dark ? '#0a1030' : '#a9d9ea')
-}
-applyTheme(localStorage.theme !== 'light')
 
 const Summary = lazy(() => import('./Summary'))
 const pages = ['Home', 'Analytics', 'Transactions', 'Savings', 'Review'] as const
@@ -228,12 +218,6 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
   const [dialog, setDialog] = useState<Entry | Capture | 'new' | null>(null)
   const [saving, setSaving] = useState<Partial<Saving> | null>(null)
   const [notice, setNotice] = useState('')
-  const [dark, setDark] = useState(document.documentElement.dataset.theme === 'dark')
-  function toggleTheme() {
-    applyTheme(!dark)
-    localStorage.theme = dark ? 'light' : 'dark'
-    setDark(!dark)
-  }
   useEffect(() => {
     if (notice) {
       const t = setTimeout(() => setNotice(''), 3000)
@@ -362,7 +346,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
           (b) =>
             `${b.name} is usually about ${fmt(Math.round(b.amount / 100) * 100)} by ${monthName} ${b.day}. Not seen yet.`,
         ),
-      ...(dark ? ['Each star is a day. Higher means more spent.'] : []),
+      'Each star is a day. Higher means more spent.',
     ]
   }
   const progress = (current.days - 1) / (current.length - 1)
@@ -652,14 +636,6 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
             </nav>
             <div className="right">
               <button
-                className="theme"
-                aria-label={dark ? 'Use light theme' : 'Use dark theme'}
-                onClick={toggleTheme}
-              >
-                {dark ? <Sun /> : <Moon />}
-              </button>
-              <div className="line" />
-              <button
                 aria-label="Settings"
                 title={'Settings · ' + me.name}
                 onClick={() => navigate('Settings')}
@@ -738,7 +714,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
             open={landed?.missed ? () => navigate('Review') : undefined}
           />
           {page === 'Settings' ? (
-            <Preferences data={data} me={me} dark={dark} toggle={toggleTheme} refresh={refresh} />
+            <Preferences data={data} me={me} refresh={refresh} />
           ) : page === 'Savings' ? (
             <Savings
               data={data}
