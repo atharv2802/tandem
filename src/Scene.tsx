@@ -577,6 +577,62 @@ export function Outro() {
   )
 }
 
+/* The maker, an owl still at work on a stump in the forest. */
+export function Maker() {
+  return (
+    <a
+      className="maker"
+      href="https://github.com/atharv2802/tandem"
+      target="_blank"
+      rel="noreferrer"
+    >
+      <svg viewBox="0 0 126 118" aria-hidden>
+        <g className="peek">
+          <path className="wing" d="M35 58Q20 80 33 100L44 90Z" />
+          <path className="wing wave" d="M85 58Q100 80 87 100L76 90Z" />
+          <path className="owl" d="M40 48 28 25 54 32ZM80 48 92 25 66 32Z" />
+          <path className="owl" d="M31 100C27 58 38 26 60 26S93 58 89 100Z" />
+          <path
+            className="plume"
+            d="M42 48a14 14 0 0 1 18-8 14 14 0 0 1 18 8c4 12-6 20-18 28-12-8-22-16-18-28Z"
+          />
+          <g className="look">
+            <circle cx="48" cy="47" r="5" />
+            <circle cx="72" cy="47" r="5" />
+          </g>
+          <path className="shine" d="M50 45h.01M74 45h.01" />
+          <path
+            className="glasses"
+            d="M37 47a11 11 0 1 0 22 0 11 11 0 1 0-22 0M61 47a11 11 0 1 0 22 0 11 11 0 1 0-22 0M59 46h2"
+          />
+          <path className="beak" d="M55.500 56h9L60 65Z" />
+          <path className="cap" d="M43 18v11q17 7 34 0V18Z" />
+          <path className="board" d="M60 5 93 17 60 28 27 17Z" />
+          <path className="tassel" d="M60 16 87 20v13" />
+          <circle className="beak" cx="87" cy="35" r="3" />
+        </g>
+        <path className="stump" d="M20 100h80l5 18H15Z" />
+        <path className="rings" d="M20 100h80M38 106v7M64 107v6M86 106v8" />
+        <path className="lid" d="M36 70h48a4 4 0 0 1 4 4v24H32V74a4 4 0 0 1 4-4Z" />
+        <path className="base" d="M26 97h68v4H26Z" />
+        <path
+          className="sprout"
+          d="M60 91v-8M60 84c-1-6-6-7-10-6 1 5 5 7 10 6ZM60 82c1-6 6-8 11-6-1 5-6 8-11 6Z"
+        />
+      </svg>
+      <span>
+        <b>Developed by Atharv</b>
+        <small>
+          <svg viewBox="0 0 16 16" aria-hidden>
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+          </svg>
+          See how it’s made on GitHub
+        </small>
+      </span>
+    </a>
+  )
+}
+
 /* What the pair have to say. Each tap brings the next line and a hop. */
 export function Tale({ lines, side }: { lines: string[]; side: 'left' | 'right' }) {
   const [index, setIndex] = useState(0)

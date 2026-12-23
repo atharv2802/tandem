@@ -284,3 +284,12 @@ test('the scene never blocks the controls on a phone', async ({ page }) => {
   await page.getByRole('button', { name: 'Add expense' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
 })
+test('the maker signs the page above the phone navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto('/')
+  const maker = page.getByRole('link', { name: /Developed by Atharv/ })
+  await expect(maker).toHaveAttribute('href', 'https://github.com/atharv2802/tandem')
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  const [link, nav] = [await maker.boundingBox(), await page.locator('nav').boundingBox()]
+  expect(link!.y + link!.height).toBeLessThan(nav!.y)
+})

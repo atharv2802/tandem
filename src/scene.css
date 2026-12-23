@@ -642,6 +642,116 @@
   pointer-events: none;
 }
 
+/* The maker signs the foot of the page. */
+.maker {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  margin: 20px auto -72px;
+  border-radius: 20px;
+}
+.maker > svg {
+  width: 100px;
+}
+.maker > span {
+  position: relative;
+  padding: 11px 14px;
+  border-radius: 18px;
+  background: #fffaf0;
+  color: #1e2b3a;
+  box-shadow: 0 3px 16px #1e2b3a24;
+}
+.maker > span::before {
+  content: '';
+  position: absolute;
+  left: -9px;
+  top: calc(50% - 10px);
+  border: 10px solid transparent;
+  border-right-color: #fffaf0;
+  border-left: 0;
+}
+.maker b {
+  display: block;
+  font: 720 15px 'Manrope Variable';
+}
+.maker small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: #4c5c66;
+}
+.maker small svg {
+  width: 14px;
+  fill: currentColor;
+}
+.maker:hover small {
+  text-decoration: underline;
+}
+.maker .look {
+  fill: #1e2b3a;
+}
+.maker .glasses,
+.maker .tassel,
+.maker .shine,
+.maker .rings,
+.maker .sprout {
+  fill: none;
+  stroke: #1e2b3a;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.maker .shine {
+  stroke: #fff;
+  stroke-width: 3;
+}
+.maker .tassel {
+  stroke: #f5b83d;
+}
+.maker .beak {
+  fill: #f5b83d;
+}
+.maker .owl {
+  fill: #b57a4f;
+}
+.maker .wing {
+  fill: #8f5a3a;
+  transform-origin: 85px 62px;
+}
+.maker .plume {
+  fill: #ffeed6;
+}
+.maker .cap {
+  fill: #33478f;
+}
+.maker .board {
+  fill: #4a63bd;
+}
+.maker .stump {
+  fill: #8a6450;
+}
+.maker .rings {
+  stroke: #b98d6f;
+}
+.maker .lid {
+  fill: #cfdae2;
+}
+.maker .base {
+  fill: #9fb0bd;
+}
+.maker .sprout {
+  fill: #35a274;
+  stroke: #35a274;
+}
+
+@media (max-width: 690px) {
+  .maker {
+    margin-bottom: -22px;
+  }
+}
+
 /* The demo strip meets the sky. */
 .demoBanner {
   margin: 0;
@@ -927,9 +1037,32 @@
   .fire path + path {
     animation-duration: 0.36s;
   }
+  .maker .wave {
+    transition: transform 0.25s;
+  }
+  .maker:is(:hover, :focus-visible, :active) .wave {
+    transform: rotate(-125deg);
+    animation: wave 0.32s 0.25s ease-in-out 5 alternate;
+  }
+  /* Up from behind the laptop as the footer scrolls into view. */
+  .maker .peek {
+    animation: peek linear backwards;
+    animation-timeline: view();
+    animation-range: entry 40% entry 100%;
+  }
   .tale span {
     transition: transform 0.15s;
     animation: say 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+  }
+}
+@keyframes wave {
+  to {
+    transform: rotate(-98deg);
+  }
+}
+@keyframes peek {
+  from {
+    transform: translateY(46px);
   }
 }
 @keyframes breathe {

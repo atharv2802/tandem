@@ -30,7 +30,7 @@ import {
   Plus,
   Sun,
 } from 'lucide-react'
-import Scene, { Outro, stops, still, Tale } from './Scene'
+import Scene, { Maker, Outro, stops, still, Tale } from './Scene'
 import { Avatar, MerchantIcon } from './shared'
 import { Editor, Preferences } from './forms'
 import {
@@ -654,6 +654,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
           {demo && !showcase && (
             <footer>Local demo · Fictional data resets when the server restarts</footer>
           )}
+          <Maker />
         </main>
         <Outro />
         {dialog && (
