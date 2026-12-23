@@ -50,7 +50,15 @@ insert into tandem.members (id, name, accounts) values
 
 ## Publish the site
 
-[Tandem](https://tandem-31s.pages.dev) uses Cloudflare Pages Direct Upload. Pushing a commit to GitHub alone does not publish the site. On a trusted computer, copy .env.example to .env.production.local and fill in the project URL and publishable key. This file is ignored by Git and only Vite's production mode loads it. The local demo still uses sample data.
+[Tandem](https://tandem-31s.pages.dev) uses Cloudflare Pages Direct Upload. In this repository, [GitHub Actions](../.github/workflows/ci.yml) publishes it:
+
+1. A change reaches main, and every check passes.
+2. The run compares main with the last published version. It skips publishing when the website is unchanged. It shows a warning when files in `supabase/` changed. Apply those by hand first.
+3. The owner opens the run and approves the `production` step. The site is then built, published and checked.
+
+To publish the current main again, choose **Run workflow** on the CI/CD page. To undo a release, roll back to an earlier deployment in the Cloudflare dashboard. The `production` environment on GitHub accepts only main. It holds the three `VITE_` values as variables, and `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as secrets. The token needs only the Cloudflare Pages edit permission. GitHub has no key to Supabase.
+
+To publish your own copy by hand, use a trusted computer. There, copy .env.example to .env.production.local and fill in the project URL and publishable key. This file is ignored by Git and only Vite's production mode loads it. The local demo still uses sample data.
 
 From a clean main checkout, sign in to the personal Cloudflare account and run the following commands. Check that the production environment is configured before deploying. The site cannot sign in without both values.
 
