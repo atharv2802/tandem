@@ -42,6 +42,10 @@ Sign in to your household and open **Settings → iPhone shortcut**. Use your ow
 
 [Follow the setup guide](docs/setup.md#pair-each-iphone) to connect the two screenshot outputs, assign the Action Button, and test your first payment. Then [add Tandem to your Home Screen](docs/setup.md#5-add-tandem-to-the-home-screen) and, if you like, get a notification when the other person pays.
 
+## Contribute
+
+Tandem is open source, and ideas and fixes are welcome. Fork it, make your change on a branch, and open a pull request. The owner reviews every pull request, and only the owner can merge one. You can run the whole app with fictional data, without an account or an iPhone. [Read the contributing guide](CONTRIBUTING.md) to get started.
+
 ## License
 
 [MIT](LICENSE)
