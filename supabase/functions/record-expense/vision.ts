@@ -34,7 +34,7 @@ function verifiedMerchant(receipt: Receipt, text: string, merchant: string) {
   const normalized = (s: string) =>
     s
       .normalize('NFKC')
-      .replace(/\s+/g, ' ')
+      .replace(/[\s_]+/g, ' ')
       .trim()
       .replace(/\.{3}$/, '')
       .toLowerCase()
@@ -61,6 +61,9 @@ export function repairFields(text: string) {
     )
     .replace(/^(amount *:?\n)(\d[\d,.]*)[•✓✔✅](?=\nrupees? )/gim, '$1$2')
     .replace(/^(UPI Reference No\.?\n\d{4} \d{4} \d{4}) [a-z]{1,2}\]$/gim, '$1')
+    // A copy icon beside an ID can be read as a letter or a symbol, never a digit.
+    .replace(/^((?:UPI )?(?:transaction|txn) id) ?(?:[Il|]|[^\w\s:.])$/gim, '$1')
+    .replace(/(?<![\da-z])(\d{12}|\d{4} \d{4} \d{4})(?:[Il|]| ?[^\w\s]| [a-z])$/gim, '$1')
     .replace(/^(?<!\bid[:. ]?\n)[tR'’·•] *(\d[\d,.]{0,14})$/gim, '₹$1')
   // A pair of bare numbers is useful only across a labelled debit.
   const paid = source.search(/^(?:paid|sent) to\b/im)

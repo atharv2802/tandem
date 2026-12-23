@@ -2,6 +2,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createDb, invoke } from '../local/db.mjs'
 import { handleReceipt } from '../supabase/functions/record-expense/receipt.ts'
+import { readPayment } from '../supabase/functions/record-expense/vision.ts'
 
 const db = await createDb()
 after(() => db.close())
@@ -532,6 +533,38 @@ test('the payer confirms the payment, so a receipt needs no success heading', as
     assert.equal(entry.merchant, answer.merchant)
   }
 })
+test('a copy icon read beside a transaction ID does not block the payment', async () => {
+  const text = (label, id) =>
+    `11:37\n12 €\na Paid\n·45.00\nBanking Name\nPAPER_LANTERN_BOOKS\n${label}\n${id}\nDate & Time\n23rd Dec 26, 11:19 am\nMore details\nUPI Help`
+  const answer = {
+    ...response,
+    merchant: 'Paper Lantern Books',
+    amount_inr: 45,
+    printed_date: '23rd Dec 26',
+    time: '11:19 am',
+  }
+  for (const [label, id, ref] of [
+    ['Transaction IDI', '000000000781 •', '000000000781'],
+    ['Transaction ID |', '000000000782 l', '000000000782'],
+    ['UPI Ref No', '0000 0000 0783 ©', '000000000783'],
+  ]) {
+    const result = await post(text(label, id), { read: async () => answer })
+    assert.match(result.outcome, /saved|review/, label + id)
+    const entry = (await ledger()).find((e) => e.reference === ref)
+    assert.equal(entry.amount, 4500)
+    assert.equal(entry.merchant, 'PAPER_LANTERN_BOOKS')
+  }
+  // A stray digit could belong to the reference, so it is never dropped.
+  for (const id of ['000000000784 5', '0000000007845']) {
+    const result = await readPayment(
+      { read: async () => answer },
+      text('Transaction ID', id),
+      image,
+    )
+    assert.match(result.error, /transaction ID/)
+  }
+})
+
 test('a contradicting or unreadable capture waits in Review with its screenshot', async () => {
   const before = await ledger()
   for (const [input, reason] of [
