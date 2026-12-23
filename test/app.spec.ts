@@ -260,8 +260,10 @@ test('the pair ride to each page, park, and talk about real numbers', async ({ p
   await page.locator('nav').getByText('Review').click()
   await expect(scene).toHaveClass(/riding/)
   await expect(scene).not.toHaveClass(/riding/)
-  await expect(tale).toContainText('3 receipts')
-  await expect(scene.locator('.hung')).toHaveCount(3)
+  // Earlier tests share this household and may have sorted some receipts.
+  const waiting = Number(await page.locator('nav .badge').innerText())
+  await expect(tale).toContainText(`${waiting} receipt`)
+  await expect(scene.locator('.hung')).toHaveCount(waiting)
   await page.locator('nav').getByText('Transactions').click()
   await expect(tale).toContainText(/payments at/)
   await tale.click()
