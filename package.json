@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && vite build --mode demo --base=/demo/ --outDir dist/demo",
+    "format": "prettier --check .",
     "test": "node --test test/*.test.mjs",
     "test:ui": "playwright test"
   },

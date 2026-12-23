@@ -42,6 +42,7 @@ The app opens with a fictional household in a temporary database. Your edits res
 5. Run the same checks as GitHub.
 
    ```sh
+   npm run format
    npm test
    npm run build
    npm run test:ui
@@ -72,6 +73,13 @@ This repository is public, and so is its history.
 3. Wait for the owner to start the tests. GitHub holds them for approval on pull requests from forks.
 4. Fix any failing check, and reply to the review comments.
 
-The owner merges a pull request once the `backend` and `browser` checks pass and the review is approved. Your commits become one commit on `main`. The owner publishes the site separately, so a merged change may take a while to appear.
+GitHub runs these checks:
+
+- `quality` checks formatting, and stops new libraries with a known security problem.
+- `backend` tests the database and receipt reading, then checks types and the build.
+- `browser` uses the app in Chrome.
+- `CodeQL` looks for security mistakes in the code.
+
+The owner merges a pull request once the checks pass and the review is approved. Your commits become one commit on `main`. The owner then approves publishing the website, so a merged change may take a while to appear. Database changes are always applied by hand.
 
 By contributing, you agree that your work is shared under the [MIT license](LICENSE).
