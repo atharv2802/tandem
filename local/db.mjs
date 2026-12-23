@@ -34,7 +34,7 @@ const calls = {
   finish_capture: ['$1,$2,$3::jsonb,$4', ['capture_id', 'attempt_no', 'receipt', 'failure']],
   retry_capture: ['$1,$2', ['capture_id', 'actor']],
   capture_image: ['$1', ['capture_id']],
-  resolve_capture: ['$1,$2::jsonb', ['capture_id', 'item']],
+  resolve_capture: ['$1,$2::jsonb,$3', ['capture_id', 'item', 'remember']],
   save_entry: ['$1::jsonb,$2', ['item', 'remember']],
   delete_entry: ['$1', ['entry_id']],
   phone_authorized: ['$1', ['credential']],

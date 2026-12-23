@@ -35,6 +35,7 @@ export interface Capture {
   draft: Pick<Entry, 'merchant' | 'paid_at' | 'category' | 'account' | 'reference'> & {
     amounts: number[]
   }
+  rule: (Pick<Entry, 'category'> & { name: string }) | null
 }
 export interface Ledger {
   captures: Capture[]

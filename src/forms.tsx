@@ -49,6 +49,7 @@ export function Editor({
   const [suggestion, setSuggestion] = useState('')
   const amount = useRef<HTMLInputElement>(null)
   const draft = capture?.draft
+  const printed = e?.original ?? draft?.merchant
   const account = owner.accounts.find((a) => a.toLowerCase() === draft?.account.toLowerCase())
   const editable = owner.id === me.id
   useEffect(() => {
@@ -66,6 +67,10 @@ export function Editor({
     }
     if (action === 'discard' && !confirm('Discard this receipt permanently?')) return
     if (remove && !confirm('Delete this transaction?')) return
+    if (!action && form.has('remember') && form.get('category') === 'Uncategorized') {
+      setError('Choose a category to remember, or clear the box.')
+      return
+    }
     setBusy(true)
     try {
       if (capture && (action === 'retry' || action === 'discard')) {
@@ -81,8 +86,9 @@ export function Editor({
           id: e?.id,
           amount: Math.round(Number(form.get('amount')) * 100),
         }
-        if (capture) await rpc('resolve_capture', { capture_id: capture.id, item })
-        else await rpc('save_entry', { item, remember: form.has('remember') })
+        const remember = form.has('remember')
+        if (capture) await rpc('resolve_capture', { capture_id: capture.id, item, remember })
+        else await rpc('save_entry', { item, remember })
       }
       await done(remove ? 'Transaction deleted' : e ? 'Transaction updated' : 'Transaction added')
     } catch (err) {
@@ -138,7 +144,7 @@ export function Editor({
             Merchant
             <input
               name="merchant"
-              defaultValue={e?.merchant ?? draft?.merchant}
+              defaultValue={e?.merchant ?? capture?.rule?.name ?? draft?.merchant}
               required
               maxLength={120}
               placeholder="Where did you pay?"
@@ -182,13 +188,19 @@ export function Editor({
               Category
               <select
                 name="category"
-                defaultValue={e?.category ?? draft?.category ?? 'Uncategorized'}
+                defaultValue={
+                  e?.category ?? capture?.rule?.category ?? draft?.category ?? 'Uncategorized'
+                }
               >
-                {[...new Set([...Object.keys(categories), e?.category].filter(Boolean))].map(
-                  (c) => (
-                    <option key={c}>{c}</option>
+                {[
+                  ...new Set(
+                    [...Object.keys(categories), e?.category ?? capture?.rule?.category].filter(
+                      Boolean,
+                    ),
                   ),
-                )}
+                ].map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
               </select>
             </label>
             <label>
@@ -246,15 +258,17 @@ export function Editor({
             Notes
             <input name="notes" maxLength={500} defaultValue={e?.notes} placeholder="Optional" />
           </label>
-          {editable && kind === 'Expense' && e?.original && (
+          {editable && kind === 'Expense' && (capture || e?.original) && (
             <label className="remember">
               {/* Tandem asks about a merchant only until it has been remembered. */}
               <input
                 type="checkbox"
                 name="remember"
-                defaultChecked={e.review.includes('merchant')}
+                defaultChecked={e ? e.review.includes('merchant') : !capture!.rule}
               />
-              Remember for both of us when “{e.original}” appears again
+              {printed
+                ? `Remember for both of us when “${printed}” appears again`
+                : 'Remember this merchant for both of us'}
             </label>
           )}
           {error && <p role="alert">{error}</p>}

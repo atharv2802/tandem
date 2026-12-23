@@ -36,7 +36,7 @@ export function simulate(name: string, args: Record<string, unknown>) {
         sample.entries.some((e) => e !== prev && e.reference === item.reference)
       )
         throw Error('This payment reference has already been recorded.')
-      const original = prev?.original ?? item.merchant
+      const original = prev?.original ?? (capture?.draft.merchant || item.merchant)
       const entry = {
         ...item,
         original,

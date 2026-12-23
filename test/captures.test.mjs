@@ -136,3 +136,42 @@ test('a remembered merchant matches other spellings, and one correction is kept 
   await remember((await pay('...')).entry, 'Dots')
   assert.equal((await pay('---')).outcome, 'review')
 })
+
+test('a failed receipt remembers its printed label, and a known merchant arrives filled in', async () => {
+  let next = 600
+  const fail = async (merchant) => {
+    const capture_id = await service('enqueue_capture', { ...upload, draft: { merchant } })
+    const failure = 'Check amount'
+    await service('finish_capture', { capture_id, attempt_no: 1, receipt: null, failure })
+    return (await ledger()).captures.find((c) => c.id === capture_id)
+  }
+  const resolve = (capture, merchant, remember) => {
+    const reference = String(++next).padStart(12, '0')
+    const args = { capture_id: capture.id, item: { ...item, merchant, reference }, remember }
+    return invoke(db, 0, 'resolve_capture', args)
+  }
+  const rules = async (name) => (await ledger()).rules.filter((r) => r.name === name)
+
+  const first = await fail('HARBOUR_BOOKS')
+  assert.equal(first.rule, null)
+  await resolve(first, 'Harbour Books & Tea', true)
+  assert.deepEqual(
+    (await rules('Harbour Books & Tea')).map((r) => r.label),
+    ['harbour_books'],
+  )
+  const known = await fail('Harbour Books')
+  assert.equal(known.rule.name, 'Harbour Books & Tea')
+  assert.equal(known.rule.category, 'Food')
+  await resolve(known, 'One-off name', false)
+  assert.equal((await rules('One-off name')).length, 0)
+  assert.equal((await rules('Harbour Books & Tea')).length, 1)
+
+  // Without a readable label, remember what the payer typed.
+  await resolve(await fail(''), 'Corner Bakery', true)
+  assert.equal((await fail('corner bakery')).rule.name, 'Corner Bakery')
+  // A page opened before this release sends no choice.
+  await resolve(await fail('Quiet Shop'), 'Quiet Shop')
+  assert.equal((await rules('Quiet Shop')).length, 0)
+  await assert.rejects(resolve(await fail('Bad Amount'), '', true))
+  assert.equal((await rules('')).length, 0)
+})

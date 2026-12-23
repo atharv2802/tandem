@@ -203,6 +203,12 @@ test('a failed capture can be corrected on a phone without a bank', async ({ pag
   expect(
     await page.locator('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth),
   ).toBeTruthy()
+  const category = page.getByRole('combobox', { name: 'Category' })
+  await expect(page.getByRole('checkbox')).toBeChecked()
+  await category.selectOption('Uncategorized')
+  await page.getByRole('button', { name: 'Save expense' }).click()
+  await expect(page.getByRole('alert')).toContainText('Choose a category to remember')
+  await category.selectOption('Food')
   await page.getByRole('button', { name: 'Save expense' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
   await expect(page.getByText('Failed to record', { exact: true })).toHaveCount(0)
@@ -210,6 +216,8 @@ test('a failed capture can be corrected on a phone without a bank', async ({ pag
   await page.getByPlaceholder('Search transactions').fill('Mango Tree Café')
   await expect(page.locator('.entry')).toHaveCount(1)
   await expect(page.locator('.entry')).toContainText('₹280')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.locator('.rule').filter({ hasText: 'Mango Tree Café' })).toHaveCount(1)
 })
 
 test('dark by default, with an explicit theme choice that survives reload', async ({ page }) => {
