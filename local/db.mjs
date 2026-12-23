@@ -46,6 +46,9 @@ const calls = {
     '$1,$2,$3,$4,$5',
     ['credential', 'entry_id', 'source_label', 'recipient', 'suggestion'],
   ],
+  save_device: ['$1,$2::jsonb', ['address', 'secrets']],
+  take_news: ['', []],
+  drop_device: ['$1', ['address']],
   record_expense: ['$1,$2::jsonb', ['credential', 'receipt']],
 }
 export function invoke(db, user, name, args = {}, role = 'authenticated') {

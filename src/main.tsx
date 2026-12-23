@@ -46,6 +46,7 @@ import {
   type Entry,
   type Ledger,
 } from './data'
+import { startByDefault } from './push'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/manrope'
 import './style.css'
@@ -143,9 +144,12 @@ function App() {
       if (!document.hidden) refresh()
     }
     window.addEventListener('focus', visible)
+    // Coming back to the Home Screen app does not always count as focus.
+    document.addEventListener('visibilitychange', visible)
     return () => {
       revision.current++
       window.removeEventListener('focus', visible)
+      document.removeEventListener('visibilitychange', visible)
     }
   }, [session])
   useEffect(() => {
@@ -155,6 +159,10 @@ function App() {
     }, 4000)
     return () => clearTimeout(timer)
   }, [state])
+  const ready = Boolean(state)
+  useEffect(() => {
+    if (ready) return startByDefault()
+  }, [ready])
   if (!session) return <Login />
   if (!state || (!demo && state.me !== session))
     return (

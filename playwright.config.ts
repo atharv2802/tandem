@@ -8,6 +8,7 @@ export default defineConfig({
     command: 'npm run dev -- --host 127.0.0.1 --port 5194 --strictPort --mode test',
     url: 'http://127.0.0.1:5194',
     reuseExistingServer: false,
+    env: { VITE_PUSH_KEY: 'test' },
   },
   use: {
     actionTimeout: 15000,

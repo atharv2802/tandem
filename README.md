@@ -35,7 +35,7 @@ Sign in to your household and open **Settings → iPhone shortcut**. Use your ow
 
 </details>
 
-[Follow the setup guide](docs/setup.md#pair-each-iphone) to connect the two screenshot outputs, assign the Action Button, and test your first payment.
+[Follow the setup guide](docs/setup.md#pair-each-iphone) to connect the two screenshot outputs, assign the Action Button, and test your first payment. Then [add Tandem to your Home Screen](docs/setup.md#5-add-tandem-to-the-home-screen) and, if you like, get a notification when the other person pays.
 
 ## License
 

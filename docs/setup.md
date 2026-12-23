@@ -19,7 +19,7 @@ Leave the Supabase environment variables unset. Open the local address printed b
 - **Analytics** compares this month through today in India with the same days last month. Completed months use full totals. The month-end estimate takes everyday spending at its daily pace so far, then adds each monthly bill once, paid or still to come. Select a person, category, account, day or merchant to see matching transactions. The trend and calendar include refunds. Category, account and merchant breakdowns show purchases before refunds.
 - **Transactions** supports date ranges, payer, account, category, search and CSV export. Enter positive amounts and pick Expense, Refund or Transfer. Refunds reduce spending in the month received. Transfers do not count.
 - **Review** includes all months. **Failed to record** holds receipts outside your totals. Open one to view the image, correct the details, retry or discard it. **Needs confirmation** holds recorded payments that already count. Fix the merchant, account or category. **Remember for both of us** renames and recategorizes future matching labels. It starts checked for a new merchant, in both lists. Clear it for a one-off payment. A correction applies across the household using the original label. Case, spaces and punctuation do not matter, and `&` matches "and", so `FRESH_BREAD` and `Fresh Bread` are one shop. Avoid saving a rule for a generic label used by unrelated merchants.
-- **Settings** opens from the household initials. Each person can edit their own name and account labels. Changing labels does not rewrite past purchases.
+- **Settings** opens from the household initials. Each person can edit their own name and account labels. Changing labels does not rewrite past purchases. **When … pays** turns the notification off or on for one phone. It starts on in the Home Screen app.
 
 ## Connect a personal Supabase project
 
@@ -62,6 +62,8 @@ npx wrangler pages deploy dist --project-name tandem --branch main
 ```
 
 The build creates the main app and a separate static demo under `dist/demo/`. Pages publishes both along with the category and vision functions. Enable Llama 3.2 11B Vision Instruct in Workers AI for the same account. The AI binding lives in [wrangler.jsonc](../wrangler.jsonc). Configure the same random secret named `TANDEM_CATEGORY_KEY` in the Supabase Edge Function secrets and Cloudflare Pages production secrets. Keep it out of the browser and phones. When deploying to another domain, update the AI endpoints and retry origin in [the Edge Function](../supabase/functions/record-expense/index.ts) before deploying it. The website has a public sign-in screen. Database access requires a signed-in household member. For a new deployment address, adjust the auth site URL in supabase/config.toml, check the config diff, and push only the intended auth changes.
+
+Notifications are optional. To turn them on, create one pair of keys with `npx web-push generate-vapid-keys --json`. Save the complete JSON as an Edge Function secret named `TANDEM_PUSH_KEYS`. Set `VITE_PUSH_KEY` in .env.production.local to the public key only, then build and publish again. When deploying to another domain, update the subject in the Edge Function too.
 
 ## Pair each iPhone
 
@@ -116,6 +118,14 @@ Tandem shows one **Reference No.** It uses the UTR, UPI reference, or transactio
 
 A missing bank stays blank and never triggers review by itself. If two accounts share a bank, the shortcut can send an optional `account_label` after matching masked digits locally.
 
+### 5. Add Tandem to the Home Screen
+
+1. Open Tandem in Safari and choose **Share → Add to Home Screen**.
+2. Open Tandem from the Home Screen and sign in. The iPhone may ask again even if Safari is signed in.
+3. Your first tap brings up the iPhone's permission question. Choose **Allow** to hear when the other person pays. To stop, tap the household initials. Under **When … pays**, tap **Turn off on this phone**.
+
+Each payment added by the shortcut sends one notification with the shop and amount to the other person. Expenses typed in by hand, duplicates and failed receipts stay quiet. To keep amounts off the Lock Screen, set **Show Previews** to **When Unlocked** in the iPhone's notification settings for Tandem.
+
 ### What leaves the phone
 
 Supabase receives the screenshot and extracted text. Both can include names, account details, and notifications. The Edge Function authenticates the phone before reading the upload. It accepts PNG or JPEG screenshots, up to 5 MiB for the whole JSON request and 16 KiB for the extracted text. For a large screenshot, add **Convert Image** to JPEG before **Base64 Encode**. Use the original screenshot for text extraction.
@@ -125,6 +135,8 @@ Tandem refuses text that looks like a PIN, OTP, or sign-in screen before storing
 Cloudflare Workers AI may receive the screenshot and text. Tandem checks the amount, recipient and timestamp against the receipt. If the receipt mentions a pending, failed or incoming payment, it waits in **Failed to record** for the payer to decide. An unreadable model response gets one retry. If amounts conflict, a manual AI retry can suggest one visible amount. The payer must confirm before it counts. If verification fails, the draft stays in **Failed to record**. After two minutes, an interrupted job becomes available for manual recovery. Resolving, discarding or matching a duplicate removes the receipt and raw text from the active database. Unresolved drafts remain until you act.
 
 The older text-only shortcut processes synchronously without a receipt inbox. In this mode Cloudflare may receive a filtered payee name or description. Neither flow can recover a request that never reaches Tandem.
+
+A notification goes through the push service of the phone's browser, which is Apple on an iPhone. The name, shop and amount are encrypted for that phone.
 
 ## Verify
 

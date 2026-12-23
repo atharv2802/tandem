@@ -492,3 +492,86 @@ test('Home looks ahead to missing bills, odd payments and the month end', async 
   await page.getByRole('button', { name: 'Previous month' }).click()
   await expect(ahead).toHaveCount(0)
 })
+test('one switch in Settings turns the notification on and off', async ({ page, request }) => {
+  // A stand-in for the push service, so that no test leaves this computer.
+  await page.addInitScript(() => {
+    const phone = {
+      endpoint: 'https://web.push.apple.com/test',
+      toJSON: () => ({ endpoint: phone.endpoint, keys: { p256dh: 'a', auth: 'b' } }),
+      unsubscribe: async () => delete localStorage.phone,
+    }
+    PushManager.prototype.getSubscription = async () => (localStorage.phone ? phone : null) as any
+    PushManager.prototype.subscribe = async () => ((localStorage.phone = 'on'), phone) as any
+    Notification.requestPermission = async () => (localStorage.answer ?? 'granted') as any
+  })
+  const saved: any[] = []
+  page.on('request', (r) => {
+    const body = r.url().endsWith('/demo') ? r.postDataJSON() : {}
+    if (body.name === 'save_device') saved.push(body.args.secrets)
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const panel = page.locator('.panel', { hasText: 'When Mira pays' })
+  await page.evaluate(() => (localStorage.answer = 'denied'))
+  await panel.getByText('Notify this phone').click()
+  await expect(panel.getByRole('alert')).toContainText('Notifications are blocked')
+  await page.evaluate(() => (localStorage.answer = 'granted'))
+  await panel.getByText('Notify this phone').click()
+  await expect(panel.getByText('Turn off on this phone')).toBeEnabled()
+  await page.reload()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await panel.getByText('Turn off on this phone').click()
+  await expect(panel.getByText('Notify this phone')).toBeEnabled()
+  expect(saved).toEqual([{ p256dh: 'a', auth: 'b' }, { p256dh: 'a', auth: 'b' }, null])
+  // Everything the Home Screen needs is served.
+  const manifest = await (await request.get('/manifest.webmanifest')).json()
+  expect(manifest.display).toBe('standalone')
+  for (const { src } of [...manifest.icons, { src: 'icon-180.png' }])
+    expect((await request.get('/' + src)).headers()['content-type']).toBe('image/png')
+})
+test('the Home Screen app asks on the first tap and stays on until turned off', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const phone = {
+      endpoint: 'https://web.push.apple.com/default',
+      toJSON: () => ({ endpoint: phone.endpoint, keys: { p256dh: 'a', auth: 'b' } }),
+      unsubscribe: async () => delete localStorage.phone,
+    }
+    PushManager.prototype.getSubscription = async () => (localStorage.phone ? phone : null) as any
+    PushManager.prototype.subscribe = async () => ((localStorage.phone = 'on'), phone) as any
+    Object.defineProperty(Notification, 'permission', {
+      get: () => localStorage.answer ?? 'default',
+    })
+    Notification.requestPermission = async () => {
+      localStorage.asked = Number(localStorage.asked ?? 0) + 1
+      return (localStorage.answer = 'granted') as any
+    }
+    const real = window.matchMedia.bind(window)
+    window.matchMedia = (q) => (q.includes('standalone') ? ({ matches: true } as any) : real(q))
+  })
+  const panel = page.locator('.panel', { hasText: 'When Mira pays' })
+  const settings = page.getByRole('button', { name: 'Settings' })
+  await page.goto('/')
+  await expect(page.locator('.wallet')).toBeVisible()
+  expect(await page.evaluate(() => localStorage.asked)).toBeUndefined()
+  await settings.click()
+  await expect(panel.getByText('Turn off on this phone')).toBeEnabled()
+  await page.reload()
+  await settings.click()
+  await panel.getByText('Turn off on this phone').click()
+  await expect(panel.getByText('Notify this phone')).toBeEnabled()
+  await page.reload()
+  await settings.click()
+  await expect(panel.getByText('Notify this phone')).toBeEnabled()
+  await panel.getByText('Notify this phone').click()
+  await expect(panel.getByText('Turn off on this phone')).toBeEnabled()
+  expect(await page.evaluate(() => localStorage.quiet)).toBeUndefined()
+})
+test('an iPhone in Safari is told to add Tandem to the Home Screen first', async ({ page }) => {
+  await page.addInitScript(() => delete (window as any).PushManager)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.getByText('Share → Add to Home Screen')).toBeVisible()
+  await expect(page.getByText('Notify this phone')).toHaveCount(0)
+})

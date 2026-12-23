@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0'
+import { generateRequestDetails } from 'npm:web-push@4.0.0'
 import { handleReceipt } from './receipt.ts'
 import { processCapture, type Inbox } from './capture.ts'
 declare const EdgeRuntime: { waitUntil(task: Promise<unknown>): void }
@@ -7,6 +8,43 @@ const db = createClient(
   JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS')!).default,
   { auth: { persistSession: false } },
 )
+
+type News = { name: string; amount: number; merchant: string; device: { endpoint: string } }
+/* Tell the other person's phones about payments that were just saved. A failure here is only
+   logged, because the payment itself is already safe. */
+async function announce() {
+  try {
+    const { data, error } = await db.rpc('take_news')
+    if (error) throw error
+    const keys = Deno.env.get('TANDEM_PUSH_KEYS')
+    if (!keys) return
+    const vapidDetails = { subject: 'https://tandem-31s.pages.dev', ...JSON.parse(keys) }
+    await Promise.all(
+      (data as News[]).map(async ({ name, amount, merchant, device }) => {
+        const rupees = (amount / 100).toLocaleString('en-IN', {
+          minimumFractionDigits: amount % 100 ? 2 : 0,
+        })
+        const { endpoint, headers, body } = generateRequestDetails(
+          device,
+          JSON.stringify({ title: `${name} paid ₹${rupees}`, body: merchant }),
+          { vapidDetails, TTL: 86400 },
+        )
+        const { status } = await fetch(endpoint, {
+          method: 'POST',
+          redirect: 'error',
+          headers,
+          body,
+          signal: AbortSignal.timeout(5000),
+        })
+        // This phone removed Tandem or turned notifications off.
+        if (status === 404 || status === 410) await db.rpc('drop_device', { address: endpoint })
+        else if (status >= 300) console.error('Notification refused', status)
+      }),
+    )
+  } catch (e) {
+    console.error('Notification failed', (e as Error).message)
+  }
+}
 
 async function classify(merchant: string, extract = false) {
   const key = Deno.env.get('TANDEM_CATEGORY_KEY')
@@ -47,6 +85,7 @@ const inbox: Inbox = {
   async finish(args) {
     const { data, error } = await db.rpc('finish_capture', args)
     if (error) throw error
+    if (data === 'saved' || data === 'review') await announce()
     return data
   },
 }
@@ -83,10 +122,12 @@ Deno.serve((request) => {
       if (tryAI === undefined) {
         const { data, error } = await db.rpc('record_expense', { credential, receipt })
         if (error) throw error
+        inbox.waitUntil(announce())
         return { status: data }
       }
       const { data, error } = await db.rpc('record_upi', { credential, receipt, try_ai: tryAI })
       if (error) throw error
+      inbox.waitUntil(announce())
       return data
     },
     classify,

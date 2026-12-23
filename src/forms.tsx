@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, type FormEvent } from 'react'
 import {
   Bell,
+  BellOff,
   Camera,
   ChevronRight,
   Braces,
@@ -27,6 +28,7 @@ import {
   type Entry,
 } from './data'
 import { Avatar, categories } from './shared'
+import { canNotify, listening, start, stop, supported } from './push'
 export function Editor({
   entry: e,
   capture,
@@ -508,6 +510,54 @@ function UPISetup() {
   )
 }
 
+function Notifications({ partner }: { partner: string }) {
+  const [on, setOn] = useState<boolean>()
+  const [message, setMessage] = useState('')
+  useEffect(() => {
+    listening().then(setOn, () => setOn(false))
+  }, [])
+  async function toggle() {
+    setOn(undefined)
+    setMessage('')
+    try {
+      await (on ? stop() : start())
+      if (on) localStorage.quiet = 'yes'
+      else delete localStorage.quiet
+      setOn(!on)
+    } catch (err) {
+      setOn(on)
+      setMessage((err as Error).message)
+    }
+  }
+  return (
+    <section className="panel">
+      <h2>When {partner} pays</h2>
+      {supported ? (
+        <>
+          <p>
+            Get one notification with the shop and amount when {partner}’s payment is added by the
+            shortcut. Nothing else is sent.
+          </p>
+          {message && (
+            <div role="alert" className="alert">
+              {message}
+            </div>
+          )}
+          <button className="secondary" disabled={on === undefined} onClick={toggle}>
+            {on ? <BellOff /> : <Bell />}
+            {on ? 'Turn off on this phone' : 'Notify this phone'}
+          </button>
+        </>
+      ) : (
+        <p>
+          On iPhone, open Tandem in Safari and choose <b>Share → Add to Home Screen</b>. Then open
+          Tandem from your Home Screen and come back here to turn on notifications.
+        </p>
+      )}
+    </section>
+  )
+}
+
 export function Preferences({
   data,
   me,
@@ -652,6 +702,14 @@ export function Preferences({
         )}
         <UPISetup />
       </section>
+      {canNotify && (
+        <Notifications
+          partner={data.members
+            .filter((m) => m !== me)
+            .map((m) => m.name)
+            .join(' or ')}
+        />
+      )}
       <section className="panel">
         <div className="sectionHead">
           <h2>Remembered merchants</h2>
@@ -718,7 +776,12 @@ export function Preferences({
             </button>
           ))
         ) : (
-          <button onClick={() => db?.auth.signOut()}>
+          <button
+            onClick={async () => {
+              await stop().catch(() => {})
+              db?.auth.signOut()
+            }}
+          >
             <LogOut />
             Sign out
           </button>

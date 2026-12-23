@@ -175,3 +175,54 @@ test('a failed receipt remembers its printed label, and a known merchant arrives
   await assert.rejects(resolve(await fail('Bad Amount'), '', true))
   assert.equal((await rules('')).length, 0)
 })
+
+test('each captured payment is announced once, only to phones of the other person', async () => {
+  const phone = (n) => 'https://web.push.apple.com/' + n
+  const secrets = { p256dh: 'a', auth: 'b' }
+  const news = () => service('take_news')
+  const pay = (reference) =>
+    service('record_expense', {
+      credential,
+      receipt: {
+        ...{ success: true, amount: 1234.5, merchant: 'Sample Shop', category: 'Food', bank: '' },
+        ...{ date: '2026-11-13', time: '10:00', transaction_reference: reference },
+        needs_review: false,
+      },
+    })
+  await news()
+  await pay('000000000901')
+  assert.deepEqual(await news(), []) // nobody is listening, and it is not kept for later
+  await invoke(db, 0, 'save_device', { address: phone('kabir'), secrets })
+  await invoke(db, 1, 'save_device', { address: phone('mira'), secrets })
+  assert.deepEqual(await news(), [])
+  assert.equal(await pay('000000000902'), 'saved')
+  assert.equal(await pay('000000000902'), 'duplicate')
+  assert.deepEqual(await news(), [
+    {
+      ...{ name: 'Kabir', amount: 123450, merchant: 'Sample Shop' },
+      device: { endpoint: phone('mira'), keys: secrets },
+    },
+  ])
+  assert.deepEqual(await news(), [])
+  // An expense typed in by hand stays quiet.
+  await invoke(db, 0, 'save_entry', {
+    item: { ...item, original: '', reference: '000000000903' },
+    remember: false,
+  })
+  assert.deepEqual(await news(), [])
+  // Only its owner can turn a phone off, and a phone follows whoever signs in.
+  await invoke(db, 0, 'save_device', { address: phone('mira'), secrets: null })
+  await pay('000000000904')
+  assert.equal((await news()).length, 1)
+  await invoke(db, 0, 'save_device', { address: phone('mira'), secrets })
+  await pay('000000000905')
+  assert.deepEqual(await news(), [])
+  await service('drop_device', { address: phone('mira') })
+  await invoke(db, 0, 'save_device', { address: phone('kabir'), secrets: null })
+  assert.equal((await db.query('select * from tandem.devices')).rows.length, 0)
+  const elsewhere = { address: 'https://web.push.apple.com.example.com/x', secrets }
+  await assert.rejects(invoke(db, 0, 'save_device', elsewhere))
+  await assert.rejects(invoke(db, 2, 'save_device', { address: phone('x'), secrets }))
+  await assert.rejects(invoke(db, 0, 'take_news'))
+  await assert.rejects(invoke(db, 0, 'drop_device', { address: phone('mira') }))
+})
