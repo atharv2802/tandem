@@ -505,6 +505,37 @@ test('a compact receipt with a lost ellipsis still upgrades to the full merchant
   assert.equal(matches[0].account, 'Bank of India')
 })
 
+test('a rupee sign read as a dollar sign is corrected, and the screenshot must agree', async () => {
+  const now = new Date(Date.now() + 330 * 60000)
+  const day = now.getUTCDate() + ' ' + now.toLocaleString('en', { month: 'short', timeZone: 'UTC' })
+  const input = [
+    '$1,245.50',
+    'Paid Successfully',
+    day + ', 09:14 AM • Ref.No: 0791',
+    'HB',
+    'Harbour Books Private',
+    'Limited',
+    'UPI Reference No.',
+    '0000 0000 0791 •',
+    'From',
+  ].join('\n')
+  const answer = {
+    ...response,
+    printed_date: day,
+    time: '09:14 AM',
+    amount_inr: 1245.5,
+    merchant: 'Harbour Books Private Limited',
+  }
+  const wrong = await post(input, { read: async () => ({ ...answer, amount_inr: 1246.5 }) })
+  assert.equal(wrong.outcome, 'failed')
+  const capture = (await invoke(db, 0, 'ledger')).captures.find((c) => c.id === wrong.id)
+  assert.deepEqual(capture.draft.amounts, [124550])
+  await invoke(db, 0, 'resolve_capture', { capture_id: capture.id, item: null })
+  assert.equal((await post(input, { read: async () => answer })).outcome, 'review')
+  const entry = (await ledger()).find((e) => e.reference === '000000000791')
+  assert.equal(entry.amount, 124550)
+  assert.equal(entry.merchant, 'Harbour Books Private Limited')
+})
 test('the payer confirms the payment, so a receipt needs no success heading', async () => {
   const unsure = { status: 'unknown', direction: 'unknown' }
   for (const [input, answer, ref] of [
