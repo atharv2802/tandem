@@ -40,6 +40,14 @@ import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/manrope'
 import './style.css'
 
+function applyTheme(dark: boolean) {
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  document
+    .querySelector('meta[name="theme-color"]')!
+    .setAttribute('content', dark ? '#101916' : '#f6f8f5')
+}
+applyTheme(localStorage.theme !== 'light')
+
 const Summary = lazy(() => import('./Summary'))
 const pages = ['Home', 'Analytics', 'Transactions', 'Review'] as const
 type Page = (typeof pages)[number] | 'Settings'
@@ -166,11 +174,12 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
   const [hidden, setHidden] = useState(false)
   const [dialog, setDialog] = useState<Entry | Capture | 'new' | null>(null)
   const [notice, setNotice] = useState('')
-  const [dark, setDark] = useState(localStorage.theme === 'dark')
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-    localStorage.theme = dark ? 'dark' : 'light'
-  }, [dark])
+  const [dark, setDark] = useState(document.documentElement.dataset.theme === 'dark')
+  function toggleTheme() {
+    applyTheme(!dark)
+    localStorage.theme = dark ? 'light' : 'dark'
+    setDark(!dark)
+  }
   useEffect(() => {
     if (notice) {
       const t = setTimeout(() => setNotice(''), 3000)
@@ -455,7 +464,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
             <button
               className="theme"
               aria-label={dark ? 'Use light theme' : 'Use dark theme'}
-              onClick={() => setDark(!dark)}
+              onClick={toggleTheme}
             >
               {dark ? <Sun /> : <Moon />}
             </button>
@@ -528,13 +537,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
           )}
         </div>
         {page === 'Settings' ? (
-          <Preferences
-            data={data}
-            me={me}
-            dark={dark}
-            toggle={() => setDark(!dark)}
-            refresh={refresh}
-          />
+          <Preferences data={data} me={me} dark={dark} toggle={toggleTheme} refresh={refresh} />
         ) : page === 'Transactions' || page === 'Review' ? (
           transactions()
         ) : (

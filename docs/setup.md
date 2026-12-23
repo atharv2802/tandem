@@ -65,23 +65,56 @@ The build creates the main app and a separate static demo under `dist/demo/`. Pa
 
 ## Pair each iPhone
 
-Sign in to [Tandem](https://tandem-31s.pages.dev/) with the payer’s own account. Tap the household initials, then open **iPhone shortcut → Set up UPI capture**. Each person pairs their own phone.
+Use the signed-in household app. The public demo cannot pair a phone. Each payer needs a separate token, even when both phones use the same UPI app.
 
-1. In **Shortcuts**, tap **+** and name the shortcut **Save to Tandem**. Add **Get Current App** and **If**. Set **Current App is** to your UPI app. For multiple apps, add one condition per app and select **Any**.
-2. Place steps 3 to 6 inside **If**. Remove **Otherwise** to do nothing outside your selected apps. To launch a preferred app instead, add **Open App** inside **Otherwise**.
-3. Add **Take Screenshot**, then **Extract Text from Image**. Select the screenshot as the input. Add **Base64 Encode** and select the original **Screenshot** variable as its input. Expand the action and set **Line Breaks** to **None**.
-4. Copy the **Upload address** from Tandem. Add **Get Contents of URL**, paste the address and set the method to **POST**. Under **Headers**, add `Authorization`. In Tandem, tap **Create token → Copy header**. Paste the complete value into the header. It includes `Bearer` and is shown only once. Keep the token and configured shortcut private.
-5. Set **Request Body** to **JSON**. Add two **Text** fields. Use **Select Variable** to set `receipt_text` to the output of **Extract Text from Image** and `receipt_image` to the output of **Base64 Encode**.
-6. Add **Get Dictionary Value**. Use `message` as the key and the output of **Get Contents of URL** as the dictionary. Add **Show Notification** with that dictionary value as the text.
-7. Save the shortcut. In iPhone **Settings → Action Button**, swipe to **Shortcut**, tap **Choose a Shortcut** and select **Save to Tandem**.
+### 1. Connect your phone
 
-Hide notifications. Never capture a PIN, OTP, or sign-in screen. After the payment succeeds, press and hold the Action Button on the receipt. Allow the requested permissions and wait for **Payment captured** before locking the phone. This confirms the upload. Tandem checks the payment in the background.
+1. Sign in to Tandem as the person who pays from this phone.
+2. Tap the household initials and open **iPhone shortcut**. Keep the **Upload address** handy.
+3. In **Shortcuts**, tap **+** and name the shortcut **Save to Tandem**.
+4. Add **Get Current App**, then **If**. Set **Current App is** to your UPI app. For several apps, add one condition per app and select **Any**.
+5. Remove **Otherwise** to do nothing outside those apps. Keep all the actions below inside **If**, above **End If**.
 
-If the screen shows **Paid Successfully** with a date, time, and four reference digits, you can capture it without expanding the details. Tandem accepts dates without a year for today and yesterday in India. Check the amount and merchant in **Needs review**. For older payments, open a receipt that includes the year and full reference.
+### 2. Build the capture flow
 
-Only `saved` and `review` create entries. The editor and CSV show one **Reference No.** Tandem uses the printed UTR, UPI reference or transaction ID. If both a bank reference and an app ID appear, Tandem can recognize a repeat upload by either one across the household. For a partial reference, it compares the payer, payment minute, and last four digits. A matching expanded receipt with the same amount adds the full reference to the existing entry. A different amount flags the entry for review. Two payments from the same person in the same minute can share a reference ending. Check the ledger if you suspect a duplicate.
+<img src="shortcut.png" width="476" alt="Shortcut actions and their inputs in order, from Get Current App to End If">
 
-The phone token identifies the payer. If two accounts share a bank, the shortcut may also send a configured `account_label` such as Secondary after matching masked digits locally. If Tandem cannot identify the account, it leaves the field blank. A missing account alone never sends a payment to Review.
+1. Add **Take Screenshot**.
+2. Add **Extract Text from Image** and choose **Screenshot** as the image.
+3. Add **Base64 Encode**. Tap its input, choose **Select Variable**, and select the original **Screenshot** again. Set **Line Breaks** to **None**.
+4. Add **Get Contents of URL**. Paste the **Upload address** from Tandem. Expand the action and set **Method** to **POST**.
+5. Under **Headers**, add a field called `Authorization`. In Tandem, tap **Create token → Copy header**. Paste the complete value, including `Bearer`, into the field. Keep the configured shortcut private.
+6. Set **Request Body** to **JSON**. Add two **Text** fields. Tap each value and use **Select Variable** to choose its source.
+
+| Field | Select the output of | What it contains |
+| --- | --- | --- |
+| `receipt_text` | **Extract Text from Image** | The words and numbers the phone read |
+| `receipt_image` | **Base64 Encode** | The original screenshot encoded as text |
+
+7. Add **Get Dictionary Value**. Enter `message` as the key and choose **Contents of URL** as the dictionary.
+8. Add **Show Notification**. Choose **Dictionary Value** as the notification text. Save the shortcut.
+
+### 3. Assign the Action Button and test it
+
+Open **Settings → Action Button** on the iPhone. Swipe to **Shortcut**, tap **Choose a Shortcut**, and select **Save to Tandem**.
+
+Hide notifications before capturing a receipt. Never capture a PIN, OTP, or sign-in screen.
+
+After a successful outgoing payment, keep the receipt visible and hold the Action Button. Allow the requested permissions. Wait for **Payment captured** before locking your phone. Tandem now has a copy and can finish checking the payment in the background.
+
+### 4. Check the result
+
+| Where it appears | Counts toward spending? | What to do |
+| --- | --- | --- |
+| **Transactions** | Yes, for expenses | Check the first payment from each phone under the correct payer. |
+| **Review → Needs confirmation** | Yes | Check the flagged fields. Correct the existing expense once. |
+| **Review → Failed to record** | No | Open **View receipt**. Choose or enter the right amount, then save, retry, or discard. |
+
+A compact receipt with a payment time and the last four reference digits can work without expanding the details. Check the amount in **Needs confirmation**. For receipts without a year, Tandem accepts today and yesterday in India. For older payments, open the dated receipt in your payment history.
+
+Tandem shows one **Reference No.** It uses the UTR, UPI reference, or transaction ID to spot duplicates. If both a bank reference and an app ID appear, either can identify the same payment. A partial reference matches on payer, minute, and final four digits. A conflicting amount flags the existing expense for review.
+
+A missing bank stays blank and never triggers review by itself. If two accounts share a bank, the shortcut can send an optional `account_label` after matching masked digits locally.
 
 ### What leaves the phone
 

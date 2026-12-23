@@ -1,17 +1,36 @@
 # Tandem 🌱
 
-A little expense tracker for two. Capture UPI receipts from your iPhone, see who paid for what, and find out where the month went.
+A little expense tracker for two. Hold the Action Button after a UPI payment and Tandem adds the receipt to your shared household. See who paid, what you spent, and where the month went.
 
-**[Play with the demo](https://tandem-31s.pages.dev/demo/)** · [Set up your own](docs/setup.md)
+**[Try the demo](https://tandem-31s.pages.dev/demo/)** · [Pair an iPhone](docs/setup.md#pair-each-iphone) · [Host your own](docs/setup.md)
 
-The demo uses fictional purchases. Try fixing the café receipt in **Review**. Refresh to start over.
-
-![Household spending and recent purchases](docs/overview.png)
+![Tandem in dark mode showing monthly spending, each person’s share, and recent purchases](docs/overview.png)
 
 <details>
-<summary>Peek at analytics and receipt review</summary>
+<summary>See analytics and receipt review</summary>
 
 <img alt="Monthly trends and spending calendar" src="docs/analytics.png" width="68%">
 <img alt="Receipt review on a phone" src="docs/review.png" width="28%">
 
 </details>
+
+## From receipt to ledger
+
+Each phone has its own token, so Tandem knows who paid. **Payment captured** means the upload is safe in the private inbox. You can lock your phone while Tandem checks the receipt and looks for duplicates.
+
+![Architecture showing the iPhone Shortcut sending receipts to a Supabase Edge Function, which checks them with Cloudflare Workers AI and stores drafts and expenses in Postgres. The web app reads and updates the household data.](docs/architecture.png)
+
+If a café receipt shows **₹280** and a **₹40** tip, which amount should count? Open **Review → Failed to record**, check the receipt, and choose the total. Only saved expenses count. The demo lets you try this with fictional data. Refresh to start over.
+
+## Set up the iPhone Shortcut
+
+Sign in to your household and open **Settings → iPhone shortcut**. Use your own upload address and authorization header. Repeat on the other phone with the other payer signed in.
+
+<details>
+<summary>See the actions in order</summary>
+
+<img src="docs/shortcut.png" width="476" alt="Get Current App, check the selected UPI apps, take a screenshot, extract text, encode the screenshot, POST both fields, read message, and show a notification">
+
+</details>
+
+[Follow the setup guide](docs/setup.md#pair-each-iphone) to connect the two screenshot outputs, assign the Action Button, and test your first payment.

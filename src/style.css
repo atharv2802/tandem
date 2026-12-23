@@ -2,6 +2,12 @@
 * {
   box-sizing: border-box;
 }
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+html[data-theme='light'] {
+  color-scheme: light;
+}
 body {
   margin: 0;
   --paper: #fff;
@@ -32,7 +38,6 @@ body {
   --soft: #22362d;
   --green: #81dab9;
   --mint: #213f32;
-  color-scheme: dark;
 }
 h1,
 h2,
@@ -1573,6 +1578,70 @@ dialog .remember {
 .upi code {
   font-weight: 600;
   font-size: 13px;
+}
+.shortcutFlow {
+  margin-top: 16px;
+}
+.shortcutStack {
+  padding: 14px;
+  margin-top: 10px;
+  background: var(--pg);
+  border-radius: 14px;
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.shortcutStack > div,
+.shortcutStack > b {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 650;
+}
+.shortcutStack > div {
+  position: relative;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 12px;
+  margin-left: 14px;
+  align-items: flex-start;
+}
+.shortcutStack > div:first-child {
+  margin-left: 0;
+}
+.shortcutStack > div + div::before {
+  content: '';
+  position: absolute;
+  left: 21px;
+  top: -11px;
+  height: 10px;
+  border-left: 2px solid var(--edge);
+}
+.shortcutStack svg {
+  color: var(--green);
+  width: 19px;
+  height: 21px;
+  flex: none;
+}
+.shortcutStack small {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.55;
+}
+.shortcutStack em,
+.shortcutStack code {
+  white-space: nowrap;
+}
+.shortcutStack em {
+  color: var(--green);
+  font-style: normal;
+  font-weight: 650;
+}
+.shortcutStack code {
+  color: var(--ink);
+  font-size: 12px;
 }
 .demoBanner,
 .processing {

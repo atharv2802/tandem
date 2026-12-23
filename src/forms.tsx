@@ -1,5 +1,18 @@
 import { useState, useRef, useEffect, type FormEvent } from 'react'
-import { LogOut, Moon, Sun, X } from 'lucide-react'
+import {
+  Bell,
+  Camera,
+  ChevronRight,
+  Braces,
+  FileCode,
+  Globe,
+  LogOut,
+  Moon,
+  ScanText,
+  Smartphone,
+  Sun,
+  X,
+} from 'lucide-react'
 import {
   demo,
   db,
@@ -305,18 +318,101 @@ function ReceiptPreview({ capture }: { capture: Capture }) {
   )
 }
 
+function ShortcutFlow() {
+  return (
+    <details className="shortcutFlow">
+      <summary>See the Shortcut flow</summary>
+      <div className="shortcutStack">
+        <div>
+          <Smartphone />
+          <span>Get Current App</span>
+        </div>
+        <b>
+          <ChevronRight />
+          <span>
+            If <em>Any</em> selected UPI app is open
+          </span>
+        </b>
+        <div>
+          <Camera />
+          <span>Take Screenshot</span>
+        </div>
+        <div>
+          <ScanText />
+          <span>
+            Extract Text from Image
+            <small>
+              Image → <em>Screenshot</em>
+            </small>
+          </span>
+        </div>
+        <div>
+          <FileCode />
+          <span>
+            Base64 Encode
+            <small>
+              Input → <em>Screenshot</em> · Line Breaks → None
+            </small>
+          </span>
+        </div>
+        <div>
+          <Globe />
+          <span>
+            Get Contents of URL
+            <small>
+              POST → <em>Upload address</em>
+            </small>
+            <small>
+              Authorization → <em>Copied header</em>
+            </small>
+            <small>Request Body → JSON</small>
+            <small>
+              <code>receipt_text</code> → <em>Extracted Text</em>
+            </small>
+            <small>
+              <code>receipt_image</code> → <em>Base64 Encoded</em>
+            </small>
+          </span>
+        </div>
+        <div>
+          <Braces />
+          <span>
+            Get Dictionary Value
+            <small>
+              Get <code>message</code> from <em>Contents of URL</em>
+            </small>
+          </span>
+        </div>
+        <div>
+          <Bell />
+          <span>
+            Show Notification
+            <small>
+              Text → <em>Dictionary Value</em>
+            </small>
+          </span>
+        </div>
+        <b>
+          <ChevronRight /> End If
+        </b>
+      </div>
+    </details>
+  )
+}
+
 function UPISetup() {
   return (
     <details className="upi">
       <summary>Set up UPI capture</summary>
       <p>
-        Open any UPI app you’ve selected. Once the payment succeeds, press and hold the Action
-        Button on the receipt to save it in Tandem.
+        After a UPI payment succeeds, hold the Action Button on the receipt. Each phone has its own
+        token, so Tandem knows who paid.
       </p>
       <p>
-        Set this up on each iPhone while signed in to the payer’s own Tandem account. The phone
-        token tells Tandem who paid.
+        Set up each phone while signed in as its owner. Keep the token private. Hide notifications
+        and never capture a PIN, OTP, or sign-in screen.
       </p>
+      <ShortcutFlow />
       <ol>
         <li>
           <strong>Create a shortcut</strong>
@@ -368,21 +464,25 @@ function UPISetup() {
         </li>
       </ol>
       <p>
-        <b>First capture.</b> Keep the success heading, amount, date, time and reference visible.
-        Press and hold the Action Button once. Allow the requested permissions and check the
-        notification before locking your phone. “Payment captured” means Tandem has the receipt. It
-        checks the payment in the background. Open <b>Review → Failed to record</b> to fix a
-        receipt, retry or discard it. If the receipt shows only the last four digits next to the
-        payment time, check the amount in <b>Needs review</b>. A missing bank stays blank and never
-        requires review on its own. For receipts without a year, use a payment from today or
+        <b>First capture.</b> Keep the success heading, amount, date, time, and reference visible.
+        Hold the Action Button and allow the requested permissions. Wait for <b>Payment captured</b>{' '}
+        before locking your phone. Tandem checks the receipt in the background.
+      </p>
+      <p>
+        <b>Failed to record</b> holds receipts outside your totals. Open the receipt in Review to
+        correct, retry, or discard it.
+        <b> Needs confirmation</b> lists payments already in your totals. Check the amount here if
+        the receipt only showed the last four digits of the reference.
+      </p>
+      <p>
+        A missing bank stays blank. For receipts without a year, use a payment from today or
         yesterday in India.
       </p>
       <p>
-        <b>Privacy.</b> Only capture a completed payment. Hide notifications and never capture a
-        PIN, OTP or sign-in screen. Supabase receives the screenshot and extracted text. Tandem may
-        send both to Cloudflare AI to check payment details and suggest a category. Your household
-        can view the receipt during review. Tandem stores the screenshot and text privately until it
-        records the payment, finds a duplicate or you discard the receipt.
+        <b>Privacy.</b> Supabase stores the screenshot and extracted text privately. Cloudflare AI
+        may receive both to check the payment. Your household can view unresolved receipts. Tandem
+        removes the image and text when it records the payment, finds a duplicate, or you discard
+        the receipt.
       </p>
     </details>
   )
