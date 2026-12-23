@@ -492,6 +492,66 @@ test('Home looks ahead to missing bills, odd payments and the month end', async 
   await page.getByRole('button', { name: 'Previous month' }).click()
   await expect(ahead).toHaveCount(0)
 })
+test('the month’s receipt adds up, and saves as a picture', async ({ page }) => {
+  const pay = (id: number, day: string, amount: number, category: string, kind = 'Expense') => ({
+    ...{ original: 'Shop', merchant: 'Shop', account: '', notes: '', reference: null, kind },
+    ...{ captured: true, review: '', id: String(id), payer: '', paid_at: day + 'T10:00:00' },
+    ...{ amount: amount * 100, category },
+  })
+  await page.route('**/demo', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    if (body.result?.entries) {
+      const entries = [
+        pay(1, '2026-06-01', 90, 'Food'),
+        pay(2, '2026-05-31', 700, 'Food'),
+        pay(3, '2026-05-20', 200, 'Shopping', 'Refund'),
+        pay(4, '2026-05-19', 1000, 'Shopping'),
+        pay(5, '2026-05-02', 9000, 'Transfers', 'Transfer'),
+        pay(6, '2026-04-10', 2000, 'Food'),
+      ]
+      for (const e of entries) e.payer = body.result.members[0].id
+      const draft = { merchant: '', amounts: [], category: '', account: '', reference: null }
+      const capture = { id: '7', payer: entries[0].payer, reason: 'No amount found.', rule: null }
+      const captures = [{ ...capture, draft, created_at: '2026-05-31T18:00:00Z' }]
+      Object.assign(body.result, { entries, captures })
+    }
+    await route.fulfill({ response, json: body })
+  })
+  await page.clock.setFixedTime('2026-06-02T12:00:00+05:30')
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const receipt = page.getByRole('dialog')
+  await page.getByText('Your May receipt is ready').click()
+  await expect(receipt).toContainText('2 payments · 25% less than April')
+  await expect(receipt).toContainText('Shopping ₹1,000Food ₹700Refunds −₹200Total ₹1,500')
+  await expect(receipt).toContainText('1 receipt is not in this total yet.')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  const download = page.waitForEvent('download')
+  await button('Save picture').click()
+  const picture = await download
+  expect(picture.suggestedFilename()).toBe('Tandem-May-2026.jpg')
+  const bytes = Buffer.concat(await (await picture.createReadStream()).toArray())
+  expect(bytes.subarray(0, 3).toString('hex')).toBe('ffd8ff')
+  await button('Open Review').click()
+  await expect(page.getByText('Failed to record')).toBeVisible()
+  await expect(receipt).toHaveCount(0)
+  // This month can be printed early. Hidden amounts stay hidden.
+  await page.locator('nav').getByText('Home').click()
+  await button('Hide amounts').click()
+  await button('Receipt').click()
+  await expect(receipt).toContainText('1–2 June 2026')
+  await expect(receipt).toContainText('1 payment so far')
+  await expect(receipt).not.toContainText(/₹\d/)
+  await button('Close').click()
+  await expect(receipt).toHaveCount(0)
+  await page.clock.setFixedTime('2026-06-08T12:00:00+05:30')
+  await page.goto('/')
+  await expect(page.locator('.wallet')).toBeVisible()
+  await expect(page.getByText('Your May receipt is ready')).toHaveCount(0)
+})
 test('one switch in Settings turns the notification on and off', async ({ page, request }) => {
   // A stand-in for the push service, so that no test leaves this computer.
   await page.addInitScript(() => {

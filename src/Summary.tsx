@@ -1,5 +1,14 @@
 import { useLayoutEffect, useState, type ReactNode } from 'react'
-import { ArrowDownRight, ArrowUpRight, ArrowRight, Eye, EyeOff, Sparkles, X } from 'lucide-react'
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  ReceiptText,
+  Sparkles,
+  X,
+} from 'lucide-react'
 import {
   AreaChart,
   Area,
@@ -10,9 +19,10 @@ import {
   YAxis,
 } from 'recharts'
 import { net, oddities, shiftMonth, summarize, groupPurchases } from './analytics'
-import { monthTitle, type Entry, type Member } from './data'
+import { localTime, monthTitle, type Capture, type Entry, type Member } from './data'
 import { Avatar, MerchantIcon } from './shared'
 import { LAND, still } from './Scene'
+import MonthReceipt from './MonthReceipt'
 
 export type Selection = Partial<
   Record<'merchant' | 'account' | 'category' | 'payer' | 'kind' | 'from' | 'to' | 'query', string>
@@ -50,6 +60,7 @@ function heading(title: string, link: string, onClick: () => void) {
 }
 export default function Summary({
   entries,
+  captures,
   members,
   month,
   today,
@@ -61,9 +72,11 @@ export default function Summary({
   fmt,
   list,
   details,
+  sort,
   open,
 }: {
   entries: Entry[]
+  captures: Capture[]
   members: Member[]
   month: string
   today: string
@@ -75,6 +88,7 @@ export default function Summary({
   fmt: (n: number) => string
   list: (rows: Entry[]) => ReactNode
   details: () => void
+  sort: () => void // opens Review
   open: (selection?: Selection) => void
 }) {
   // Hold new payments back from the total, then count them in as they land.
@@ -90,6 +104,7 @@ export default function Summary({
     })
     return () => cancelAnimationFrame(frame)
   }, [landed])
+  const [receipt, setReceipt] = useState('') // the month being printed
   const [highlight, setHighlight] = useState('')
   const [dailyMode, setDaily] = useState(false)
   const [by, setBy] = useState<'category' | 'account'>('category')
@@ -377,7 +392,15 @@ export default function Summary({
           <h2 className={total >= 10000000 || total <= -10000000 ? 'sum large' : 'sum'}>
             {fmt(total - (counted ? Math.round((gain * (1 - counted)) / 100) * 100 : gain))}
           </h2>
-          <div className="compare flex">{compare(total, baseline.total)}</div>
+          <div className="compare flex">
+            {compare(total, baseline.total)}
+            {purchases.length > 0 && (
+              <button onClick={() => setReceipt(month)}>
+                <ReceiptText />
+                Receipt
+              </button>
+            )}
+          </div>
           <div className="split">
             {split && (
               <div className="splitbar">
@@ -410,6 +433,20 @@ export default function Summary({
             </div>
           </div>
         </section>
+        {today.startsWith(month) && days <= 7 && previous.purchases.length > 0 && (
+          <section className="panel ready">
+            <button className="row" onClick={() => setReceipt(previous.month)}>
+              <span className="logo">
+                <ReceiptText />
+              </span>
+              <span className="label">
+                <span>Your {priorLabel} receipt is ready</span>
+                <small>Tap to print it</small>
+              </span>
+              <ArrowRight />
+            </button>
+          </section>
+        )}
         {ahead()}
         <div className="grid low">
           <section className="panel">
@@ -488,6 +525,20 @@ export default function Summary({
         </div>
         {chart()}
         {note}
+        {receipt && (
+          <MonthReceipt
+            entries={entries}
+            month={receipt}
+            today={today}
+            hidden={hidden}
+            fmt={fmt}
+            unread={
+              captures.filter((c) => localTime(new Date(c.created_at)).startsWith(receipt)).length
+            }
+            sort={sort}
+            close={() => setReceipt('')}
+          />
+        )}
       </>
     )
   }
