@@ -436,3 +436,59 @@ test('the sky moves behind every page and rests with reduced motion', async ({ p
   await page.emulateMedia({ reducedMotion: 'reduce' })
   expect(await moving()).toBe(0)
 })
+test('Home looks ahead to missing bills, odd payments and the month end', async ({ page }) => {
+  let today = '2026-05-20'
+  const pay = (id: number, day: string, merchant: string, amount: number, category: string) => ({
+    ...{ original: merchant, account: '', kind: 'Expense', notes: '', reference: null },
+    ...{ captured: true, review: '', id: String(id), payer: '', paid_at: day + 'T10:00:00' },
+    ...{ merchant, amount: amount * 100, category },
+  })
+  await page.route('**/demo', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    if (body.result?.entries) {
+      const entries = [
+        pay(1, '2026-05-19', 'Paper Lantern', 500, 'Food'),
+        pay(2, '2026-05-19', 'Paper Lantern', 500, 'Food'),
+        pay(3, '2026-05-08', 'Fast Fibre', 2000, 'Utilities'),
+        pay(4, '2026-04-10', 'City Power', 1700, 'Utilities'),
+        pay(5, '2026-04-08', 'Fast Fibre', 1000, 'Utilities'),
+        pay(6, '2026-03-09', 'City Power', 1900, 'Utilities'),
+        pay(7, '2026-03-08', 'Fast Fibre', 1000, 'Utilities'),
+      ].filter((e) => e.paid_at < today + 'T99')
+      for (const e of entries) e.payer = body.result.members[0].id
+      Object.assign(body.result, { entries, captures: [] })
+    }
+    await route.fulfill({ response, json: body })
+  })
+  await page.clock.setFixedTime(today + 'T12:00:00+05:30')
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto('/')
+  const ahead = page.locator('.ahead')
+  await expect(ahead).toContainText('City PowerUsually by 10 MayNot seen yet~₹1,800')
+  await expect(ahead).toContainText('Paper Lantern, paid twice?2 payments of ₹500 on 19 May')
+  await expect(ahead).toContainText('Fast Fibre is higher₹2,000, usually about ₹1,000')
+  // ₹1,000 over 20 of 31 days, plus ₹2,000 paid and ₹1,800 to come.
+  await expect(ahead).toContainText('Heading for about ₹5,350 by 31 May')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  await page.getByRole('button', { name: 'Hide amounts' }).click()
+  await expect(ahead).not.toContainText(/₹\d/)
+  await page.getByRole('button', { name: 'Show amounts' }).click()
+  await ahead.locator('.odd', { hasText: 'Lantern' }).getByText('It’s fine').click()
+  await expect(ahead).not.toContainText('Paper Lantern')
+  await page.reload()
+  await expect(ahead).toContainText('Fast Fibre is higher')
+  await expect(ahead).not.toContainText('Paper Lantern')
+  await ahead.getByText('City Power').click()
+  await expect(page.locator('.entry')).toHaveCount(2)
+  await page.locator('nav').getByText('Analytics').click()
+  await expect(page.locator('.metrics')).toContainText('₹5,350Daily pace plus 1 bill to come')
+  // The first days of a month say too little for an estimate. Last month stays quiet.
+  today = '2026-05-02'
+  await page.clock.setFixedTime(today + 'T12:00:00+05:30')
+  await page.goto('/')
+  await expect(ahead).toContainText('Fast FibreUsually by 8 May~₹1,000')
+  await expect(ahead).not.toContainText(/Heading|Not seen/)
+  await page.getByRole('button', { name: 'Previous month' }).click()
+  await expect(ahead).toHaveCount(0)
+})

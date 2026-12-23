@@ -641,6 +641,33 @@ footer,
   color: var(--ink);
   font-weight: 650;
 }
+.ahead {
+  margin-bottom: 21px;
+}
+.ahead h2 {
+  margin-bottom: 9px;
+}
+.ahead .insight {
+  margin-top: 9px;
+}
+.odd {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  border-bottom: 1px solid var(--edge);
+}
+.odd .row {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+}
+.odd small {
+  white-space: normal;
+}
+.odd .link {
+  flex: none;
+  padding: 10px 0;
+}
 .metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

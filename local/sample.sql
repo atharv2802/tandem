@@ -12,6 +12,7 @@ from d, (values
 (1,'16:40',1,460,'Uber','Transport'),
 (2,'18:22',1,685,'Corner Store','Shopping'),
 (2,'15:46',2,949,'Swiggy','Food'),
+(2,'15:49',2,949,'Swiggy','Food'),
 (3,'12:45',1,3200,'Westside','Shopping'),
 (4,'10:10',2,1280,'Zepto','Groceries'),
 (5,'09:40',1,640,'Cafe Delhi Heights','Food'),
@@ -48,7 +49,12 @@ from d, (values
 (54,'17:10',2,2180,'City Supermarket','Groceries'),
 (56,'12:35',1,1420,'Olive Kitchen','Food'),
 (58,'09:15',2,970,'Daybreak','Food'),
-(60,'15:15',1,2100,'Market Square','Groceries')
+(60,'15:15',1,2100,'Market Square','Groceries'),
+-- Monthly bills: one paid, one still missing this month
+(41,'09:50',1,1799,'Jio Fiber','Utilities'),
+(72,'09:58',1,1799,'Jio Fiber','Utilities'),
+(37,'11:05',2,1780,'City Power','Utilities'),
+(67,'11:12',2,1860,'City Power','Utilities')
 ) as s(days,tm,p,price,shop,cat);
 
 insert into tandem.captures(payer,ocr,photo,draft,reason)

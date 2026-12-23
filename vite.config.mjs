@@ -16,6 +16,8 @@ export default defineConfig(async ({ mode }) => {
   }
   return {
     define,
+    // The site's security policy only allows fonts loaded from their own files.
+    build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined) },
     plugins: [
       react(),
       tailwind(),

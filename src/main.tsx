@@ -287,7 +287,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
     window.scrollTo(0, 0)
   }
   const fmt = hidden ? () => '₹••••' : money
-  const { current } = summarize(entries, month, today)
+  const { current, bills } = summarize(entries, month, today)
   const monthName = monthTitle(month).split(' ')[0]
   const ongoing = today.startsWith(month)
   /* What the pair say on each page, drawn from the household's own numbers. */
@@ -321,6 +321,12 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
           : `Day ${days} of ${length}. ${length - days} to go.`
         : `We finished ${monthName} at ${fmt(total)}.`,
       `Biggest stop: ${biggest.merchant}, ${fmt(biggest.amount)}.`,
+      ...bills
+        .filter((b) => ongoing && b.day < days && !b.payments.length)
+        .map(
+          (b) =>
+            `${b.name} is usually about ${fmt(Math.round(b.amount / 100) * 100)} by ${monthName} ${b.day}. Not seen yet.`,
+        ),
       ...(dark ? ['Each star is a day. Higher means more spent.'] : []),
     ]
   }

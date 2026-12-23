@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, type ReactNode } from 'react'
-import { ArrowDownRight, ArrowUpRight, ArrowRight, Eye, EyeOff, Sparkles } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ArrowRight, Eye, EyeOff, Sparkles, X } from 'lucide-react'
 import {
   AreaChart,
   Area,
@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { net, summarize, groupPurchases } from './analytics'
+import { net, oddities, shiftMonth, summarize, groupPurchases } from './analytics'
 import { monthTitle, type Entry, type Member } from './data'
 import { Avatar, MerchantIcon } from './shared'
 import { LAND, still } from './Scene'
@@ -94,7 +94,7 @@ export default function Summary({
   const [dailyMode, setDaily] = useState(false)
   const [by, setBy] = useState<'category' | 'account'>('category')
   const daily = analytics && dailyMode
-  const { current, previous, baseline, trend } = summarize(entries, month, today)
+  const { current, previous, baseline, trend, bills, estimate } = summarize(entries, month, today)
   const { total, rows, purchases, days, length, average } = current
   const gross = net(purchases)
   const refunds = rows.some((e) => e.kind === 'Refund')
@@ -116,6 +116,91 @@ export default function Summary({
           vs {priorLabel.slice(0, 3)} 1–{baseline.days}
         </span>
       </>
+    )
+  }
+  const due = days < length ? bills.filter((b) => !b.payments.length) : []
+  const [checked, setChecked] = useState<string[]>(() => JSON.parse(localStorage.checked ?? '[]'))
+  const odd = today.startsWith(month)
+    ? oddities(entries, bills, today).filter((o) => !checked.includes(o.entry.id))
+    : []
+  function accept(id: string) {
+    const next = [id, ...checked].slice(0, 100)
+    localStorage.checked = JSON.stringify(next)
+    setChecked(next)
+  }
+  const dayName = (day: number, of = month) => `${day} ${monthTitle(of).slice(0, 3)}`
+  /* Bills still to come, payments worth a second look, and where the month is heading. */
+  function ahead() {
+    // The first few days say too little about the rest of the month.
+    const heading = days >= 5 && days < length && estimate > 0
+    if (!heading && !due.length && !odd.length) return null
+    return (
+      <section className="panel ahead">
+        <h2>Looking ahead</h2>
+        {odd.map(({ entry: e, times, usual }) => {
+          const day = e.paid_at.slice(0, 10)
+          return (
+            <div className="odd" key={e.id}>
+              <button
+                className="row"
+                onClick={() =>
+                  open({
+                    merchant: e.merchant,
+                    from: times ? day : shiftMonth(month, -3) + '-01',
+                    to: times ? day : today,
+                  })
+                }
+              >
+                <MerchantIcon {...e} />
+                <span className="label">
+                  <span>
+                    {times
+                      ? `${e.merchant}, paid ${times === 2 ? 'twice' : times + ' times'}?`
+                      : `${e.merchant} is higher`}
+                  </span>
+                  <small>
+                    {times
+                      ? `${times} payments of ${fmt(e.amount)} on ${dayName(Number(day.slice(8)), day.slice(0, 7))}`
+                      : `${fmt(e.amount)}, usually about ${fmt(wholeRupees(usual!))}`}
+                  </small>
+                </span>
+              </button>
+              <button className="link" onClick={() => accept(e.id)}>
+                <X />
+                It’s fine
+              </button>
+            </div>
+          )
+        })}
+        {due.map((b) => (
+          <button
+            className="row"
+            key={b.name}
+            onClick={() =>
+              open({ merchant: b.name, from: shiftMonth(month, -3) + '-01', to: today })
+            }
+          >
+            <MerchantIcon merchant={b.name} category={b.category} />
+            <span className="label">
+              <span>{b.name}</span>
+              <small>
+                Usually by {dayName(Math.min(b.day, length))}
+                {b.day < days && <span className="reviewReason">Not seen yet</span>}
+              </small>
+            </span>
+            <span className="money">~{fmt(wholeRupees(b.amount))}</span>
+          </button>
+        ))}
+        {heading && (
+          <div className="insight">
+            <Sparkles size={18} />
+            <span>
+              Heading for about <b>{fmt(wholeRupees(estimate))}</b> by {dayName(length)}, from your
+              pace so far{due.length > 0 && ' and the bills still to come'}.
+            </span>
+          </div>
+        )}
+      </section>
     )
   }
   function dayFilter(day: number) {
@@ -325,6 +410,7 @@ export default function Summary({
             </div>
           </div>
         </section>
+        {ahead()}
         <div className="grid low">
           <section className="panel">
             {heading('Recent transactions', 'View all', () => open())}
@@ -428,7 +514,13 @@ export default function Summary({
           compare(purchases.length, baseline.purchases.length),
         )}
         {days < length
-          ? metric('Month-end estimate', fmt(wholeRupees(average * length)), 'At this daily pace')
+          ? metric(
+              'Month-end estimate',
+              fmt(wholeRupees(estimate)),
+              due.length
+                ? `Daily pace plus ${due.length} ${due.length === 1 ? 'bill' : 'bills'} to come`
+                : 'At this daily pace',
+            )
           : metric(
               'Average payment',
               purchases.length ? fmt(wholeRupees(gross / purchases.length)) : '—',

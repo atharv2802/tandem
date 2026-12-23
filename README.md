@@ -1,6 +1,6 @@
 # Tandem 🌱
 
-A little expense tracker for two. Hold the Action Button after a UPI payment and Tandem adds the receipt to your shared household. See who paid, what you spent, and where the month went.
+A little expense tracker for two. Hold the Action Button after a UPI payment and Tandem adds the receipt to your shared household. See who paid, what you spent, which bills are still to come, and where the month is heading.
 
 A sprout and a bunny ride a tandem through the month. Their spot on the road is today's date, and every page is a stop along the way. When a payment arrives, its receipt drops into their basket. At the foot of each page, an owl is still working on the code.
 

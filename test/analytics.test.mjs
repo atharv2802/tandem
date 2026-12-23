@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { summarize, net, groupPurchases } from '../src/analytics.ts'
+import { summarize, net, groupPurchases, oddities } from '../src/analytics.ts'
 
-function entry(date, amount, kind = 'Expense', merchant = 'Shop') {
-  return { paid_at: date + 'T12:30:00', amount, kind, merchant }
+function entry(date, amount, kind = 'Expense', merchant = 'Shop', category = 'Food') {
+  return { paid_at: date + 'T12:30:00', amount, kind, merchant, category }
 }
 
 test('month-to-date includes refunds, excludes transfers and compares matching dates', () => {
@@ -55,4 +55,70 @@ test('frequent merchants sort by visits then amount and retain exact names', () 
       ['Shop B', 200],
     ],
   )
+})
+
+const bill = (date, amount, merchant = 'Power', category = 'Utilities') =>
+  entry(date, amount, 'Expense', merchant, category)
+const names = (entries, today) =>
+  summarize(entries, today.slice(0, 7), today).bills.map((b) => b.name)
+
+test('a bill repeats once a month, around the same day, for about the same amount', () => {
+  const today = '2026-04-20'
+  const past = [bill('2026-03-10', 200000), bill('2026-02-08', 160000)]
+  const { bills } = summarize(past, '2026-04', today)
+  assert.deepEqual(
+    bills.map(({ name, amount, day, payments }) => [name, amount, day, payments.length]),
+    [['Power', 180000, 10, 0]],
+  )
+  // One forgotten capture does not break the pattern, across a new year too.
+  assert.deepEqual(names([bill('2026-03-10', 100), bill('2026-01-10', 100)], today), ['Power'])
+  assert.deepEqual(names([bill('2025-12-31', 100), bill('2025-11-30', 100)], '2026-01-05'), [
+    'Power',
+  ])
+  // Once is not a pattern, and neither is a bill that stopped.
+  assert.deepEqual(names([bill('2026-03-10', 100)], today), [])
+  assert.deepEqual(names([bill('2026-01-10', 100), bill('2025-12-10', 100)], today), [])
+  // Different weeks, several visits a month, or a different amount are just shopping.
+  assert.deepEqual(names([bill('2026-03-20', 100), bill('2026-02-08', 100)], today), [])
+  const visits = [bill('2026-03-10', 100), bill('2026-03-11', 100), bill('2026-02-10', 100)]
+  assert.deepEqual(names(visits, today), [])
+  const food = (a, b) => [
+    bill('2026-03-10', a, 'Cafe', 'Food'),
+    bill('2026-02-10', b, 'Cafe', 'Food'),
+  ]
+  assert.deepEqual(names(food(200, 160), today), [])
+  assert.deepEqual(names(food(200, 199), today), ['Cafe'])
+})
+test('the month-end estimate counts each bill once and keeps the everyday pace', () => {
+  const past = [
+    bill('2026-03-02', 300000, 'Home', 'Rent'),
+    bill('2026-02-02', 300000, 'Home', 'Rent'),
+  ]
+  const daily = entry('2026-04-10', 10000)
+  const estimate = (extra) =>
+    summarize([...past, daily, ...extra], '2026-04', '2026-04-10').estimate
+  assert.equal(estimate([]), 330000) // rent still to come
+  assert.equal(estimate([bill('2026-04-02', 310000, 'Home', 'Rent')]), 340000) // rent paid
+  assert.equal(summarize([daily], '2026-04', '2026-04-10').estimate, 30000)
+})
+test('a second look needs the same shop, day and amount, or a bill well above usual', () => {
+  const today = '2026-04-10'
+  const find = (entries) =>
+    oddities(entries, summarize(entries, '2026-04', today).bills, today).map(
+      (o) => o.times ?? o.usual,
+    )
+  const twice = (date, amount, category) => [
+    entry(date, amount, 'Expense', 'Shop', category),
+    entry(date, amount, 'Expense', 'Shop', category),
+  ]
+  assert.deepEqual(find(twice('2026-04-09', 50000)), [2])
+  assert.deepEqual(find(twice('2026-03-30', 50000)), [2])
+  assert.deepEqual(find([...twice('2026-04-09', 50000), entry('2026-04-09', 50000)]), [3])
+  assert.deepEqual(find(twice('2026-03-20', 50000)), [])
+  assert.deepEqual(find(twice('2026-04-09', 2000)), [])
+  assert.deepEqual(find(twice('2026-04-09', 50000, 'Transport')), [])
+  assert.deepEqual(find([entry('2026-04-08', 50000), entry('2026-04-09', 50000)]), [])
+  const past = [bill('2026-03-05', 100000), bill('2026-02-05', 100000)]
+  assert.deepEqual(find([...past, bill('2026-04-05', 150000)]), [100000])
+  assert.deepEqual(find([...past, bill('2026-04-05', 120000)]), [])
 })
