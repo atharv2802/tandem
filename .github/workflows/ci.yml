@@ -51,10 +51,24 @@ jobs:
       - run: npm ci
       - run: npm run test:ui
 
+  # GitHub's built-in setup skips pull requests from forks, so the scan runs here.
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: javascript-typescript, actions
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+
   # Compares main with the version that was last published.
   changes:
     if: github.event_name != 'pull_request' && github.repository == 'atharv2802/tandem'
-    needs: [quality, backend, browser]
+    needs: [quality, backend, browser, security]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

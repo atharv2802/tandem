@@ -78,7 +78,7 @@ GitHub runs these checks:
 - `quality` checks formatting, and stops new libraries with a known security problem.
 - `backend` tests the database and receipt reading, then checks types and the build.
 - `browser` uses the app in Chrome.
-- `CodeQL` looks for security mistakes in the code.
+- `security` looks for security mistakes in the code with CodeQL.
 
 The owner merges a pull request once the checks pass and the review is approved. Your commits become one commit on `main`. The owner then approves publishing the website, so a merged change may take a while to appear. Database changes are always applied by hand.
 
