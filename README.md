@@ -36,3 +36,7 @@ Sign in to your household and open **Settings → iPhone shortcut**. Use your ow
 </details>
 
 [Follow the setup guide](docs/setup.md#pair-each-iphone) to connect the two screenshot outputs, assign the Action Button, and test your first payment.
+
+## License
+
+[MIT](LICENSE)
