@@ -754,6 +754,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
             <Suspense fallback={<div className="empty">Loading spending…</div>}>
               <Summary
                 entries={entries}
+                captures={data.captures}
                 members={members}
                 month={month}
                 today={today}
@@ -765,6 +766,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
                 fmt={fmt}
                 list={list}
                 details={() => navigate('Analytics')}
+                sort={() => navigate('Review')}
                 open={(filter) => navigate('Transactions', filter)}
               />
             </Suspense>

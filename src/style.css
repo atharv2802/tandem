@@ -641,8 +641,28 @@ footer,
   color: var(--ink);
   font-weight: 650;
 }
-.ahead {
+.ahead,
+.ready {
   margin-bottom: 21px;
+}
+.ready {
+  padding-block: 8px;
+}
+.ready .row {
+  border: 0;
+}
+.ready .logo {
+  background: var(--mint);
+  color: var(--green);
+}
+.compare button {
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--paper) 74%, transparent);
+}
+.compare button svg {
+  width: 15px;
 }
 .ahead h2 {
   margin-bottom: 9px;
@@ -1875,4 +1895,38 @@ dialog .remember {
 .row .label small.reviewReason,
 .row .reviewReason {
   white-space: normal;
+}
+
+/* The month's receipt. Only the picture scrolls. */
+dialog.print[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 95%);
+  overflow: hidden;
+}
+.print .pair,
+.print .foot {
+  flex: none;
+  padding: 16px 20px;
+}
+.print .roll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #11183a;
+}
+.print canvas {
+  display: block;
+  width: 100%;
+}
+.print .foot {
+  display: grid;
+  gap: 12px;
+}
+@media (max-width: 690px) {
+  dialog.print[open] {
+    width: 100%;
+  }
+  .print .foot {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
 }

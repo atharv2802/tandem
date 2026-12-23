@@ -148,13 +148,17 @@ export function exportCsv(rows: Entry[], members: Member[]) {
       e.notes,
     ]),
   ]
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(
+  download(
     new Blob(['\uFEFF' + data.map((row) => row.map(quote).join(',')).join('\r\n')], {
       type: 'text/csv;charset=utf-8',
     }),
+    'Tandem-' + localTime().slice(0, 10) + '.csv',
   )
-  a.download = 'Tandem-' + localTime().slice(0, 10) + '.csv'
+}
+export function download(file: Blob, name: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(file)
+  a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
