@@ -151,19 +151,8 @@ function paymentFields(text: string) {
   return input
 }
 
-// Accept raw OCR and the earlier pre-filtered text. Drop all unrelated lines.
-// A status or payment identifier hidden in a footer must not override conflicting evidence.
-export function parseUPI(text: string, now = new Date()) {
-  const statusError = { error: 'Open the full receipt for a successful outgoing payment.' }
-  const amountError = {
-    error: 'Could not verify the amount. Show the full amount or add manually.',
-  }
-  const stampError = { error: 'Show the payment date and time together on the receipt.' }
-  const referenceError = {
-    error: 'Show the transaction ID, 12-digit UPI reference or UTR.',
-  }
-  const conflict = { error: 'Found conflicting details. Capture just one payment or add manually.' }
-  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)) return statusError
+export function screenReceipt(text: string) {
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)) return
   const raw = text
     .normalize('NFKC')
     .replace(/\r\n?|\u2028|\u2029/g, '\n')
@@ -178,7 +167,25 @@ export function parseUPI(text: string, now = new Date()) {
       raw,
     )
   )
-    return statusError
+    return
+
+  return raw
+}
+
+// Accept raw OCR and the earlier pre-filtered text. Drop all unrelated lines.
+// A status or payment identifier hidden in a footer must not override conflicting evidence.
+export function parseUPI(text: string, now = new Date()) {
+  const statusError = { error: 'Open the full receipt for a successful outgoing payment.' }
+  const amountError = {
+    error: 'Could not verify the amount. Show the full amount or add manually.',
+  }
+  const stampError = { error: 'Show the payment date and time together on the receipt.' }
+  const referenceError = {
+    error: 'Show the transaction ID, 12-digit UPI reference or UTR.',
+  }
+  const conflict = { error: 'Found conflicting details. Capture just one payment or add manually.' }
+  const raw = screenReceipt(text)
+  if (!raw) return statusError
 
   // Keep a labelled app ID separate from the numeric UTR, even when both appear.
   const ids = [

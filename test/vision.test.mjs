@@ -49,19 +49,20 @@ const response = {
   reference: 'T99999999',
 }
 const ledger = async () => (await invoke(db, 0, 'ledger')).entries
-const jobs = []
 const calls = []
-function post(
+async function post(
   receipt_text,
   {
     picture = image,
+    immediate = false,
     credential = token,
     read = async () => response,
     classify = async () => 'Food',
   } = {},
 ) {
   const service = (name, args) => invoke(db, -1, name, args, 'service_role')
-  return handleReceipt(
+  let job
+  const res = await handleReceipt(
     new Request('http://test', {
       method: 'POST',
       headers: { authorization: 'Bearer ' + credential, 'content-type': 'application/json' },
@@ -76,10 +77,18 @@ function post(
         return read(retry)
       },
       classify,
-      apply: (args) => service('apply_vision', args),
-      waitUntil: (task) => jobs.push(task),
+      enqueue: (args) => service('enqueue_capture', args),
+      finish: (args) => service('finish_capture', args),
+      waitUntil: (task) => {
+        job = task
+      },
     },
   )
+  if (res.status === 202) {
+    assert.equal((await res.json()).status, 'captured')
+    assert.ok(job)
+  }
+  return { status: res.status, job, outcome: immediate ? undefined : await job }
 }
 test('vision reads before saving and retries one unusable response', async () => {
   const before = calls.length
@@ -92,8 +101,7 @@ test('vision reads before saving and retries one unusable response', async () =>
       return n++ ? response : undefined
     },
   })
-  assert.equal((await result.json()).status, 'review')
-  await Promise.all(jobs)
+  assert.equal(result.outcome, 'review')
   const [entry] = await ledger()
   assert.deepEqual(
     [entry.merchant, entry.amount, entry.paid_at, entry.account, entry.reference, entry.category],
@@ -101,7 +109,7 @@ test('vision reads before saving and retries one unusable response', async () =>
   )
   assert.equal(calls[before][1], image)
   assert.equal(calls.length, before + 2)
-  assert.equal((await (await post(paid)).json()).status, 'duplicate')
+  assert.equal((await post(paid)).outcome, 'duplicate')
 })
 test('a matching debit confirms a repeated amount, footer branding cannot identify a bank', async () => {
   const res = await post(transfer, {
@@ -113,8 +121,7 @@ test('a matching debit confirms a repeated amount, footer branding cannot identi
       merchant: 'Local Cafe',
     }),
   })
-  assert.equal(res.status, 200)
-  await Promise.all(jobs)
+  assert.equal(res.status, 202)
   const e = (await ledger()).find((x) => x.reference === '000000000872')
   assert.deepEqual(
     [e.merchant, e.category, e.account, e.paid_at, e.amount],
@@ -123,7 +130,7 @@ test('a matching debit confirms a repeated amount, footer branding cannot identi
   assert.equal(e.app_reference, 'T123456789012345678')
   assert.doesNotMatch(JSON.stringify(e), /YES BANK|Different Name/)
 })
-test('unsafe, ambiguous or malformed captures never reach vision or storage', async () => {
+test('unsafe inputs are rejected and ambiguous receipts stay out of totals', async () => {
   const count = calls.length,
     before = await ledger()
   for (const input of [
@@ -138,8 +145,11 @@ test('unsafe, ambiguous or malformed captures never reach vision or storage', as
     transfer.replace('UTR:', 'Reference missing').replace('Wallet Transaction ID', 'Order ID'),
     transfer.replace('Paid to', 'From'),
     transfer + '\nAmount: ₹88',
-  ])
-    assert.equal((await post(input)).status, 422, input)
+  ]) {
+    const res = await post(input)
+    if (/OTP|PIN|Failed|Received/.test(input)) assert.equal(res.status, 422)
+    else assert.equal(res.outcome, 'failed', input)
+  }
   assert.equal((await post(paid, { credential: '0'.repeat(64) })).status, 401)
   for (const picture of ['garbage', {}, '', 'aGVsbG8='])
     assert.equal((await post(paid, { picture })).status, 422)
@@ -166,55 +176,35 @@ test('unusable results stop after two attempts and contradictions never save', a
         return { ...response, ...change }
       },
     })
-    assert.equal(res.status, 422)
+    assert.equal(res.outcome, 'failed')
     assert.equal(calls.length - count, change ? 1 : 2)
     assert.ok(!(await ledger()).some((e) => e.reference === ref))
   }
 })
-test('a manual correction while categorizing wins and a shared rule overrides the model', async () => {
+test('acknowledgement follows storage and does not wait for AI', async () => {
   let finish
   const gate = new Promise((resolve) => {
     finish = resolve
   })
-  await post(paid.replace('871', '921'), { classify: () => gate })
-  const e = (await ledger()).find((x) => x.reference === '000000000921')
-  await invoke(db, 0, 'save_entry', {
-    item: { ...e, merchant: 'Updated', category: 'Shopping', account: 'Bank of India' },
-    remember: true,
+  const { status, job } = await post(paid.replace('871', '921'), {
+    immediate: true,
+    read: () => gate,
   })
-  finish('Food')
-  await Promise.all(jobs)
-  const edited = (await ledger()).find((x) => x.id === e.id)
-  assert.equal(edited.category, 'Shopping')
-  assert.equal(edited.merchant, 'Updated')
-  const before = calls.length
-  const res = await post(paid.replace('871', '922'))
-  assert.match((await res.json()).message, /Updated · Shopping/)
-  assert.equal(calls.length, before + 1)
-  await invoke(db, 0, 'forget_merchant', { original_label: e.original.toLowerCase() })
+  assert.equal(status, 202)
+  const pending = (await invoke(db, 0, 'ledger')).captures.find((c) => !c.reason)
+  assert.equal(pending.draft.reference, '000000000921')
+  assert.equal(await invoke(db, 0, 'capture_image', { capture_id: pending.id }), image)
+  finish(response)
+  assert.equal(await job, 'review')
+  assert.equal(await invoke(db, 0, 'capture_image', { capture_id: pending.id }), null)
 })
-test('only a current phone may finish a vision request', async () => {
-  const credential = await invoke(db, 1, 'phone_token', { issue: true })
-  let finish
-  const gate = new Promise((resolve) => {
-    finish = resolve
-  })
-  await post(paid.replace('871', '923'), { credential, classify: () => gate })
-  await invoke(db, 1, 'phone_token', { issue: false })
-  finish('Food')
-  await Promise.all(jobs)
-  const e = (await ledger()).find((x) => x.reference === '000000000923')
-  assert.equal(e.category, 'Uncategorized')
-  await assert.rejects(
-    invoke(db, 0, 'apply_vision', {
-      credential: token,
-      entry_id: e.id,
-      source_label: '',
-      recipient: 'Test',
-      suggestion: 'Food',
-    }),
-    /permission denied/,
-  )
+test('conflicting amounts remain recoverable with both choices and a timestamp', async () => {
+  const res = await post(transfer.replace('·1,800', '·1,900').replace('872', '923'))
+  assert.equal(res.outcome, 'failed')
+  const draft = (await invoke(db, 0, 'ledger')).captures[0].draft
+  assert.deepEqual(draft.amounts, [190000, 180000])
+  assert.equal(draft.merchant, 'Local Cafe')
+  assert.equal(draft.paid_at, '2026-12-10T15:23')
 })
 
 import { onRequestPost } from '../functions/api/vision.ts'
@@ -271,9 +261,8 @@ UTR: 000000000941`
   const answer = { ...response, printed_date: '28 Nov 2026' }
   const before = calls.length
   const result = await post(input, { read: async () => answer })
-  await Promise.all(jobs)
   assert.equal(calls.length, before + 1)
-  assert.equal((await result.json()).status, 'review')
+  assert.equal(result.outcome, 'review')
   const e = (await ledger()).find((e) => e.reference === '000000000941')
   assert.equal(e.amount, 6000)
   assert.equal(e.category, 'Food')
@@ -290,9 +279,9 @@ UTR: 000000000941`
     const bad = await post(input.replace('941', '942'), {
       read: async () => ({ ...answer, ...change }),
     })
-    assert.equal(bad.status, 422)
+    assert.equal(bad.outcome, 'failed')
   }
-  assert.equal((await post(input + '\n₹74', { read: async () => answer })).status, 422)
+  assert.equal((await post(input + '\n₹74', { read: async () => answer })).outcome, 'failed')
   assert.equal((await post(input + '\nOTP 121212', { read: async () => answer })).status, 422)
 })
 
@@ -346,11 +335,10 @@ test('sent receipts and damaged debit amounts use a single vision check and coun
   ]) {
     const before = calls.length
     const read = async () => answer
-    const result = await (await post(input, { read })).json()
-    assert.equal(result.status, 'review', result.message)
-    await Promise.all(jobs)
+    const result = await post(input, { read })
+    assert.equal(result.outcome, 'review')
     assert.equal(calls.length, before + 1)
-    assert.equal((await (await post(input, { read })).json()).status, 'duplicate')
+    assert.equal((await post(input, { read })).outcome, 'duplicate')
     const entries = (await ledger()).filter((e) => e.reference?.endsWith(suffix))
     assert.equal(entries.length, 1)
     assert.equal(entries[0].amount, answer.amount_inr * 100)
@@ -377,8 +365,10 @@ test('recovery requires independent evidence and rejects conflicting or unsafe r
   ])
     assert.equal(
       (await post(input, { read: async () => (input.includes('600') ? sentAnswer : debitAnswer) }))
-        .status,
-      422,
+        .outcome,
+      /Pending|Failed|Received|Refunded|OTP|PIN|Not sent|Cancelled/.test(input)
+        ? undefined
+        : 'failed',
       input,
     )
   assert.equal(calls.length, count)
@@ -391,8 +381,8 @@ test('recovery requires independent evidence and rejects conflicting or unsafe r
     { printed_date: '11 December 2026' },
   ]) {
     assert.equal(
-      (await post(debit, { read: async () => ({ ...debitAnswer, ...change }) })).status,
-      422,
+      (await post(debit, { read: async () => ({ ...debitAnswer, ...change }) })).outcome,
+      'failed',
     )
   }
   assert.equal(
@@ -402,8 +392,8 @@ test('recovery requires independent evidence and rejects conflicting or unsafe r
           throw Error('timeout')
         },
       })
-    ).status,
-    422,
+    ).outcome,
+    'failed',
   )
   assert.deepEqual(await ledger(), before)
 })
@@ -414,10 +404,8 @@ test('verified receipts honor remembered labels after screenshot recovery', asyn
     item: { ...original, merchant: 'Corrected Recipient', category: 'Shopping' },
     remember: true,
   })
-  const result = await (
-    await post(sent.replace('951', '961'), { read: async () => sentAnswer })
-  ).json()
-  assert.equal(result.status, 'saved')
+  const result = await post(sent.replace('951', '961'), { read: async () => sentAnswer })
+  assert.equal(result.outcome, 'saved')
   const saved = (await ledger()).find((e) => e.reference === '000000000961')
   assert.equal(saved.merchant, 'Corrected Recipient')
   assert.equal(saved.category, 'Shopping')
@@ -438,8 +426,8 @@ test('either printed identifier finds one payment, whichever version arrives fir
       utr: full.replace('Wallet Transaction ID\n' + id, ''),
     }
     for (const [j, key] of [first, 'both', 'app', 'utr'].entries()) {
-      const result = await (await post(input[key], { read })).json()
-      assert.equal(result.status, j ? 'duplicate' : 'saved', key + ': ' + result.message)
+      const result = await post(input[key], { read })
+      assert.equal(result.outcome, j ? 'duplicate' : 'saved', key)
     }
     const matches = (await ledger()).filter((e) => e.reference === ref || e.app_reference === id)
     assert.equal(matches.length, 1)
@@ -451,8 +439,7 @@ test('either printed identifier finds one payment, whichever version arrives fir
 })
 test('a receipt with only a printed app reference is editable without choosing a bank', async () => {
   const text = debit.replace('UTR: 000000000952', 'Transaction ID: T26555555000001')
-  assert.equal((await post(text, { read: async () => debitAnswer })).status, 200)
-  await Promise.all(jobs)
+  assert.equal((await post(text, { read: async () => debitAnswer })).status, 202)
   const e = (await ledger()).find((e) => e.app_reference === 'T26555555000001')
   assert.equal(e.reference, null)
   await invoke(db, 0, 'save_entry', {
@@ -463,8 +450,8 @@ test('a receipt with only a printed app reference is editable without choosing a
 })
 test('a short app transaction ID stays an identifier, not an amount', async () => {
   const text = debit.replace('UTR: 000000000952', 'Transaction ID\nT76543210')
-  const result = await (await post(text, { read: async () => debitAnswer })).json()
-  assert.equal(result.status, 'review', result.message)
+  const result = await post(text, { read: async () => debitAnswer })
+  assert.equal(result.outcome, 'review')
   assert.ok((await ledger()).some((e) => e.app_reference === 'T76543210' && e.amount === 7400))
 })
 
@@ -475,12 +462,12 @@ Example Snacks
 Final bill ₹60 paid in full
 28 Nov 2026 at 04:42 pm
 UTR: 000000000996`
-  const result = await (
-    await post(input, { read: async () => ({ ...response, printed_date: '28 Nov 2026' }) })
-  ).json()
-  assert.equal(result.status, 'review', result.message)
+  const result = await post(input, {
+    read: async () => ({ ...response, printed_date: '28 Nov 2026' }),
+  })
+  assert.equal(result.outcome, 'review')
   assert.ok((await ledger()).some((e) => e.reference === '000000000996' && e.amount === 6000))
-  assert.equal((await post(input + '\nAnother amount ₹700')).status, 422)
+  assert.equal((await post(input + '\nAnother amount ₹700')).outcome, 'failed')
 })
 
 test('a compact receipt with a lost ellipsis still upgrades to the full merchant', async () => {
@@ -502,15 +489,15 @@ test('a compact receipt with a lost ellipsis still upgrades to the full merchant
     amount_inr: 80,
     merchant: 'Sample Shop P...',
   }
-  assert.equal((await (await post(input, { read: async () => answer })).json()).status, 'review')
+  assert.equal((await post(input, { read: async () => answer })).outcome, 'review')
   const full = input.replace(
     'Shop P\nBalance',
     'Shop Pvt\nLtd\nUPI Reference No.\n0000 0000 7896 FE]\nFrom\nBank Alc: Bank of India- 9876',
   )
-  const expanded = await (
-    await post(full, { read: async () => ({ ...answer, merchant: 'Sample Shop Pvt Ltd' }) })
-  ).json()
-  assert.equal(expanded.status, 'duplicate', expanded.message)
+  const expanded = await post(full, {
+    read: async () => ({ ...answer, merchant: 'Sample Shop Pvt Ltd' }),
+  })
+  assert.equal(expanded.outcome, 'duplicate')
   const matches = (await ledger()).filter(
     (e) => e.reference === '000000007896' || e.short_reference === '7896',
   )

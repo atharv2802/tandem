@@ -4,6 +4,8 @@ import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from 'rea
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight,
+  FileWarning,
+  Clock3,
   CalendarDays,
   Check,
   ChevronLeft,
@@ -24,6 +26,8 @@ import { Editor, Preferences } from './forms'
 import {
   db,
   demo,
+  showcase,
+  type Capture,
   rpc,
   exportCsv,
   localTime,
@@ -125,6 +129,13 @@ function App() {
       window.removeEventListener('focus', visible)
     }
   }, [session])
+  useEffect(() => {
+    if (!state?.captures.some((c) => !c.reason)) return
+    const timer = setTimeout(() => {
+      if (!document.hidden) refresh()
+    }, 4000)
+    return () => clearTimeout(timer)
+  }, [state])
   if (!session) return <Login />
   if (!state || (!demo && state.me !== session))
     return (
@@ -153,7 +164,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
   const [selection, setSelection] = useState<Selection>({})
   const [filters, setFilters] = useState(false)
   const [hidden, setHidden] = useState(false)
-  const [dialog, setDialog] = useState<Entry | 'new' | null>(null)
+  const [dialog, setDialog] = useState<Entry | Capture | 'new' | null>(null)
   const [notice, setNotice] = useState('')
   const [dark, setDark] = useState(localStorage.theme === 'dark')
   useEffect(() => {
@@ -168,6 +179,9 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
   }, [notice])
   const today = localTime().slice(0, 10)
   const review = entries.filter((e) => e.review)
+  const failed = data.captures.filter((c) => c.reason)
+  const processing = data.captures.filter((c) => !c.reason)
+  const reviewCount = review.length + failed.length
   function navigate(next: Page, filter: Selection = {}) {
     setFilters(false)
     setSelection(filter)
@@ -246,6 +260,47 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
     const active = Boolean(payer || category || account || kind || merchant || custom)
     return (
       <>
+        {page === 'Review' && (
+          <>
+            {processing.length > 0 && (
+              <p className="processing" role="status">
+                <Clock3 />
+                Checking {processing.length} {processing.length === 1 ? 'receipt' : 'receipts'}…
+              </p>
+            )}
+            {failed.length > 0 && (
+              <section className="panel full">
+                <div className="pair">
+                  <h2>Failed to record</h2>
+                  <b className="badge failed">{failed.length}</b>
+                </div>
+                <p className="muted">Excluded from totals until the payer saves the expense.</p>
+                {failed.map((c) => {
+                  const member = members.find((m) => m.id === c.payer)!
+                  return (
+                    <button key={c.id} className="row capture" onClick={() => setDialog(c)}>
+                      <span className="logo failed">
+                        <FileWarning />
+                      </span>
+                      <span className="label">
+                        <span>{c.draft.merchant || 'Unidentified payment'}</span>
+                        <small>
+                          {member.name} · {localTime(new Date(c.created_at)).replace('T', ' · ')}
+                        </small>
+                        <small>{c.reason}</small>
+                      </span>
+                      {c.draft.amounts.length === 1 && (
+                        <span className="money">{fmt(c.draft.amounts[0])}</span>
+                      )}
+                      <ChevronRight />
+                    </button>
+                  )
+                })}
+              </section>
+            )}
+            <h2 className="confirmation">Needs confirmation</h2>
+          </>
+        )}
         <div className="tools">
           <input
             type="search"
@@ -389,8 +444,8 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
                 >
                   <Icon />
                   {name}
-                  {name === 'Review' && review.length > 0 && (
-                    <b className="badge">{review.length}</b>
+                  {name === 'Review' && reviewCount > 0 && (
+                    <b className={failed.length ? 'badge failed' : 'badge'}>{reviewCount}</b>
                   )}
                 </button>
               )
@@ -421,6 +476,9 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
         </div>
       </header>
       <main className="shell">
+        {showcase && (
+          <div className="demoBanner">Demo household · Fictional data · Refresh to reset</div>
+        )}
         <div className="title">
           <h1>{page === 'Home' ? 'Overview' : page === 'Review' ? 'Needs review' : page}</h1>
           {page !== 'Settings' && (
@@ -496,11 +554,14 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
             />
           </Suspense>
         )}
-        {demo && <footer>Local demo · Fictional data resets when the server restarts</footer>}
+        {demo && !showcase && (
+          <footer>Local demo · Fictional data resets when the server restarts</footer>
+        )}
       </main>
       {dialog && (
         <Editor
-          entry={dialog === 'new' ? undefined : dialog}
+          entry={dialog !== 'new' && 'amount' in dialog ? dialog : undefined}
+          capture={dialog !== 'new' && 'draft' in dialog ? dialog : undefined}
           me={me}
           owner={dialog === 'new' ? me : members.find((m) => m.id === dialog.payer)!}
           close={() => setDialog(null)}

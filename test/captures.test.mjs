@@ -1,0 +1,93 @@
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { createDb, invoke, people } from '../local/db.mjs'
+const db = await createDb()
+after(() => db.close())
+const credential = await invoke(db, 0, 'phone_token', { issue: true })
+const service = (name, args) => invoke(db, -1, name, args, 'service_role')
+const ledger = () => invoke(db, 0, 'ledger')
+const image =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+const upload = {
+  credential,
+  ocr: 'Paid to Sample Shop',
+  photo: image,
+  account_label: null,
+  draft: { merchant: 'Sample Shop' },
+}
+const item = {
+  merchant: 'Lunch',
+  amount: 4900,
+  paid_at: '2026-11-12T14:05',
+  kind: 'Expense',
+  category: 'Food',
+  account: '',
+  reference: '000000000111',
+}
+test('only a verified phone queues, only the household sees, only the payer resolves', async () => {
+  await assert.rejects(invoke(db, 0, 'enqueue_capture', upload))
+  assert.equal(await service('enqueue_capture', { ...upload, credential: 'bad' }), null)
+  const capture_id = await service('enqueue_capture', upload)
+  const data = await ledger()
+  assert.equal(data.captures.length, 1)
+  assert.equal(data.entries.length, 0)
+  assert.doesNotMatch(JSON.stringify(data), /iVBOR|Paid to Sample/)
+  await assert.rejects(invoke(db, 2, 'capture_image', { capture_id }))
+  assert.equal(await invoke(db, 1, 'capture_image', { capture_id }), image)
+  const args = { capture_id, item }
+  await assert.rejects(invoke(db, 0, 'resolve_capture', args))
+  await service('finish_capture', {
+    capture_id,
+    attempt_no: 1,
+    receipt: null,
+    failure: 'Check amount',
+  })
+  await assert.rejects(invoke(db, 1, 'resolve_capture', args))
+  await assert.rejects(invoke(db, 1, 'resolve_capture', { capture_id, item: null }))
+  assert.equal(await service('retry_capture', { capture_id, actor: people[1] }), null)
+  const job = await service('retry_capture', { capture_id, actor: people[0] })
+  assert.equal(job.attempt, 2)
+  assert.equal(job.photo, image)
+  assert.equal(await service('retry_capture', { capture_id, actor: people[0] }), null)
+  await service('finish_capture', { capture_id, attempt_no: 1, receipt: null, failure: 'Late' })
+  assert.equal((await ledger()).captures[0].reason, null)
+  await service('finish_capture', {
+    capture_id,
+    attempt_no: 2,
+    receipt: null,
+    failure: 'Try manually',
+  })
+  await invoke(db, 0, 'resolve_capture', args)
+  await assert.rejects(invoke(db, 0, 'resolve_capture', args))
+  assert.equal((await ledger()).entries.length, 1)
+  assert.equal(await invoke(db, 0, 'capture_image', { capture_id }), null)
+})
+test('abandoned workers become recoverable, duplicate edits roll back, discard erases inputs', async () => {
+  const capture_id = await service('enqueue_capture', upload)
+  await db.exec("update tandem.captures set started_at=now()-interval '3 minutes'")
+  assert.match((await ledger()).captures[0].reason, /interrupted/)
+  await assert.rejects(invoke(db, 0, 'resolve_capture', { capture_id, item }), { code: '23505' })
+  assert.equal((await ledger()).captures.length, 1)
+  await invoke(db, 0, 'resolve_capture', { capture_id, item: null })
+  assert.equal((await ledger()).captures.length, 0)
+  assert.equal(await invoke(db, 0, 'capture_image', { capture_id }), null)
+  assert.equal((await ledger()).entries.length, 1)
+})
+
+import { processCapture } from '../supabase/functions/record-expense/capture.ts'
+test('an explicit retry on conflicting amounts can suggest only a visible amount and never books it', async () => {
+  const ocr = 'Paid Successfully\n₹38\n₹10\nTo\nShop'
+  const capture_id = await service('enqueue_capture', { ...upload, ocr })
+  const finish = (args) => service('finish_capture', args)
+  await finish({ capture_id, attempt_no: 1, receipt: null, failure: 'Check amount' })
+  for (const amount of [38, 900]) {
+    const job = await service('retry_capture', { capture_id, actor: people[0] })
+    const read = async () => ({ status: 'success', direction: 'outgoing', amount_inr: amount })
+    assert.equal(await processCapture({ finish, read }, capture_id, job), 'failed')
+    const state = await ledger()
+    assert.equal(state.captures[0].reason.includes('₹38'), amount === 38)
+    assert.doesNotMatch(state.captures[0].reason, /900/)
+    assert.equal(state.entries.length, 1)
+  }
+  await invoke(db, 0, 'resolve_capture', { capture_id, item: null })
+})

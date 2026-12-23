@@ -6,7 +6,7 @@ select ('00000000-0000-4000-8000-00000000000' || p)::uuid, price*100, today-days
   'Expense', case when shop in ('Corner Store','City Services') then 'Check merchant and category' else '' end,
   true, lpad(row_number() over ()::text,12,'0')
 from d, (values
-(0,'09:14',1,80,'Parkplus','Parking'),
+(0,'09:40',1,125,'City Garage','Parking'),
 (0,'08:25',2,320,'Blue Tokai','Food'),
 (1,'20:58',2,1480,'Blinkit','Groceries'),
 (1,'16:40',1,460,'Uber','Transport'),
@@ -31,5 +31,29 @@ from d, (values
 (24,'11:23',2,2190,'Westside','Shopping'),
 (29,'10:05',1,1400,'Indian Oil','Fuel'),
 (31,'19:30',2,2325,'BigBasket','Groceries'),
-(35,'09:45',2,245,'Blue Tokai','Food')
+(35,'09:45',2,245,'Blue Tokai','Food'),
+(36,'16:40',1,1250,'Westside','Shopping'),
+(38,'08:20',2,2190,'Fresh Basket','Groceries'),
+(39,'19:50',2,1300,'Book Nook','Shopping'),
+(40,'18:05',1,2150,'Green Basket','Groceries'),
+(42,'13:20',1,780,'Cafe Iris','Food'),
+(43,'10:25',2,1670,'Bright Electric','Utilities'),
+(44,'08:30',2,3150,'Oak Market','Groceries'),
+(46,'16:55',1,1850,'Metro Fuel','Fuel'),
+(47,'12:50',1,3100,'North Star','Shopping'),
+(49,'17:35',2,1350,'Bluebell Clinic','Healthcare'),
+(50,'14:25',1,860,'Little Spoon','Food'),
+(51,'16:15',2,1600,'Fern Studio','Personal Care'),
+(52,'10:30',1,1950,'Paper Kite','Shopping'),
+(54,'17:10',2,2180,'City Supermarket','Groceries'),
+(56,'12:35',1,1420,'Olive Kitchen','Food'),
+(58,'09:15',2,970,'Daybreak','Food'),
+(60,'15:15',1,2100,'Market Square','Groceries')
 ) as s(days,tm,p,price,shop,cat);
+
+insert into tandem.captures(payer,ocr,photo,draft,reason)
+values ('00000000-0000-4000-8000-000000000001','Sample receipt','',
+  jsonb_build_object('merchant','Mango Tree Café','amounts',array[28000,4000],
+    'category','Food','paid_at',to_char(now() at time zone 'Asia/Kolkata','YYYY-MM-DD"T"HH24:MI'),
+    'reference','000000009876','account',''),
+  'Found two amounts. Choose the amount paid.');

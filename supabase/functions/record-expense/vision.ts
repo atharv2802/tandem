@@ -1,4 +1,4 @@
-import { categories, safePayee } from './format.ts'
+import { safePayee } from './format.ts'
 import { normalizeDate, parseStamp, parseUPI } from './upi.ts'
 
 export const maxUpload = 5 * 1024 * 1024
@@ -21,15 +21,6 @@ export type Vision = {
     image: string,
     retry: boolean,
   ) => Promise<Record<string, unknown> | undefined>
-  classify: (merchant: string) => Promise<string | undefined>
-  apply: (args: {
-    credential: string
-    entry_id: string
-    source_label: string
-    recipient: string
-    suggestion: string
-  }) => Promise<unknown>
-  waitUntil: (task: Promise<void>) => void
 }
 
 type Receipt = Exclude<ReturnType<typeof parseUPI>, { error: string }>['receipt']
@@ -53,28 +44,9 @@ function verifiedMerchant(receipt: Receipt, text: string, merchant: string) {
   return receipt.merchant || merchant.trim()
 }
 
-export async function enrich(
-  vision: Vision,
-  credential: string,
-  entryId: string,
-  recipient: string,
-) {
-  if (!safePayee(recipient)) return
-  const category = await vision.classify(recipient).catch(() => undefined)
-  const suggestion = category && categories.includes(category) ? category : ''
-  if (!suggestion) return
-  await vision.apply({
-    credential,
-    entry_id: entryId,
-    source_label: recipient,
-    recipient,
-    suggestion,
-  })
-}
-
 // Repair only the OCR around a candidate. The model must independently
 // confirm the outgoing payment, amount, timestamp and payee before we save it.
-function repairFields(text: string) {
+export function repairFields(text: string) {
   let source = text
     .normalize('NFKC')
     .replace(/\r\n?/g, '\n')

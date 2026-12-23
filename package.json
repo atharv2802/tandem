@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build --mode demo --base=/demo/ --outDir dist/demo",
     "test": "node --test test/*.test.mjs",
     "test:ui": "playwright test"
   },

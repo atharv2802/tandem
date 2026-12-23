@@ -1,6 +1,9 @@
 import { createClient } from '@supabase/supabase-js'
-const { VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: key } = import.meta.env
-export const demo = import.meta.env.DEV && (import.meta.env.MODE === 'test' || (!url && !key))
+export const showcase = import.meta.env.MODE === 'demo'
+const url = showcase ? '' : import.meta.env.VITE_SUPABASE_URL
+const key = showcase ? '' : import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+export const demo =
+  showcase || (import.meta.env.DEV && (import.meta.env.MODE === 'test' || (!url && !key)))
 export const db = !demo && url && key ? createClient(url, key) : null
 export interface Member {
   id: string
@@ -24,19 +27,31 @@ export interface Entry {
   captured: boolean
   review: string
 }
+export interface Capture {
+  id: string
+  payer: string
+  created_at: string
+  reason: string | null
+  draft: Pick<Entry, 'merchant' | 'paid_at' | 'category' | 'account' | 'reference'> & {
+    amounts: number[]
+  }
+}
 export interface Ledger {
+  captures: Capture[]
   me: string
   connected: boolean
   members: Member[]
   entries: Entry[]
   rules: { label: string; name: string; category: string }[]
 }
-export const endpoint = demo
-  ? 'Local demo · uploads disabled'
-  : url + '/functions/v1/record-expense'
+export const endpoint = demo ? 'Demo · uploads disabled' : url + '/functions/v1/record-expense'
 
 export async function rpc<T = void>(name: string, args: Record<string, unknown> = {}): Promise<T> {
   let code
+  if (showcase) {
+    const { simulate } = await import('./demo')
+    return simulate(name, args) as T
+  }
   if (demo) {
     const response = await fetch('/demo', {
       method: 'POST',
@@ -48,6 +63,14 @@ export async function rpc<T = void>(name: string, args: Record<string, unknown> 
     code = data.error
   } else {
     if (!db) throw Error('Connect Supabase to use Tandem.')
+    if (name === 'retry_capture') {
+      const { error } = await db.functions.invoke(
+        'record-expense?retry=' + encodeURIComponent(String(args.capture_id)),
+        { body: {} },
+      )
+      if (error) throw Error('Could not start the retry. Refresh and try again.')
+      return undefined as T
+    }
     const { data, error } = await db.rpc(name, args)
     if (!error) return data
     code = error.code

@@ -8,18 +8,22 @@ import {
   localTime,
   referenceNo,
   type Ledger,
+  type Capture,
+  money,
   type Member,
   type Entry,
 } from './data'
 import { Avatar, categories } from './shared'
 export function Editor({
   entry: e,
+  capture,
   me,
   owner,
   close,
   done,
 }: {
   entry?: Entry
+  capture?: Capture
   me: Member
   owner: Member
   close: () => void
@@ -29,6 +33,10 @@ export function Editor({
   const [kind, setKind] = useState(e?.kind ?? 'Expense')
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
+  const [suggestion, setSuggestion] = useState('')
+  const amount = useRef<HTMLInputElement>(null)
+  const draft = capture?.draft
+  const account = owner.accounts.find((a) => a.toLowerCase() === draft?.account.toLowerCase())
   const editable = owner.id === me.id
   useEffect(() => {
     dialog.current?.showModal()
@@ -36,10 +44,23 @@ export function Editor({
   async function submit(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault()
     const form = new FormData(ev.currentTarget)
-    const remove = (ev.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'remove'
+    const action = (ev.nativeEvent as SubmitEvent).submitter?.getAttribute('name')
+    const remove = action === 'remove'
+    if (busy || !editable) return
+    if (action === 'retry' && demo) {
+      setSuggestion('Demo suggestion · ₹280. Confirm the amount paid.')
+      return
+    }
+    if (action === 'discard' && !confirm('Discard this receipt permanently?')) return
     if (remove && !confirm('Delete this transaction?')) return
     setBusy(true)
     try {
+      if (capture && (action === 'retry' || action === 'discard')) {
+        if (action === 'retry') await rpc('retry_capture', { capture_id: capture.id })
+        else await rpc('resolve_capture', { capture_id: capture.id, item: null })
+        await done(action === 'retry' ? 'Checking receipt again' : 'Receipt discarded')
+        return
+      }
       if (remove) await rpc('delete_entry', { entry_id: e!.id })
       else {
         const item = {
@@ -47,7 +68,8 @@ export function Editor({
           id: e?.id,
           amount: Math.round(Number(form.get('amount')) * 100),
         }
-        await rpc('save_entry', { item, remember: form.has('remember') })
+        if (capture) await rpc('resolve_capture', { capture_id: capture.id, item })
+        else await rpc('save_entry', { item, remember: form.has('remember') })
       }
       await done(remove ? 'Transaction deleted' : e ? 'Transaction updated' : 'Transaction added')
     } catch (err) {
@@ -65,21 +87,45 @@ export function Editor({
     >
       <form onSubmit={submit}>
         <div className="sectionHead">
-          <h2>{!e ? 'Add expense' : editable ? 'Edit transaction' : 'Transaction details'}</h2>
+          <h2>
+            {capture
+              ? 'Review receipt'
+              : !e
+                ? 'Add expense'
+                : editable
+                  ? 'Edit transaction'
+                  : 'Transaction details'}
+          </h2>
           <button type="button" aria-label="Close" onClick={close}>
             <X />
           </button>
         </div>
         <p>
-          Paid by {owner.name} · {e?.captured ? 'Shortcut' : 'Manual'}
+          {capture ? 'Captured' : 'Paid'} by {owner.name} ·{' '}
+          {capture
+            ? localTime(new Date(capture.created_at)).replace('T', ' ') + ' IST'
+            : e?.captured
+              ? 'Shortcut'
+              : 'Manual'}
         </p>
+        {capture && (
+          <>
+            <div className="alert" role="status">
+              {suggestion || capture.reason}{' '}
+              {editable
+                ? 'Confirm the outgoing payment before saving.'
+                : 'Only the payer can correct this receipt.'}
+            </div>
+            <ReceiptPreview capture={capture} />
+          </>
+        )}
         {e?.review && <div className="alert">{e.review}</div>}
         <fieldset disabled={!editable || busy}>
           <label>
             Merchant
             <input
               name="merchant"
-              defaultValue={e?.merchant}
+              defaultValue={e?.merchant ?? draft?.merchant}
               required
               maxLength={120}
               placeholder="Where did you pay?"
@@ -94,7 +140,14 @@ export function Editor({
                 step=".01"
                 min=".01"
                 max="999999999.99"
-                defaultValue={e ? e.amount / 100 : undefined}
+                ref={amount}
+                defaultValue={
+                  e
+                    ? e.amount / 100
+                    : draft?.amounts.length === 1
+                      ? draft.amounts[0] / 100
+                      : undefined
+                }
                 required
                 inputMode="decimal"
                 placeholder="0.00"
@@ -114,7 +167,10 @@ export function Editor({
             </label>
             <label>
               Category
-              <select name="category" defaultValue={e?.category ?? 'Uncategorized'}>
+              <select
+                name="category"
+                defaultValue={e?.category ?? draft?.category ?? 'Uncategorized'}
+              >
                 {[...new Set([...Object.keys(categories), e?.category].filter(Boolean))].map(
                   (c) => (
                     <option key={c}>{c}</option>
@@ -124,7 +180,10 @@ export function Editor({
             </label>
             <label>
               Account
-              <select name="account" defaultValue={e?.account ?? 'Cash'}>
+              <select
+                name="account"
+                defaultValue={e?.account ?? (draft ? (account ?? '') : 'Cash')}
+              >
                 <option value="">Unassigned</option>
                 {[...new Set(['Cash', ...owner.accounts, e?.account].filter(Boolean))].map((c) => (
                   <option key={c}>{c}</option>
@@ -132,13 +191,29 @@ export function Editor({
               </select>
             </label>
           </div>
+          {draft && draft.amounts.length > 1 && (
+            <div className="amountOptions">
+              <small>Possible amounts</small>
+              {draft.amounts.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => {
+                    amount.current!.value = String(n / 100)
+                  }}
+                >
+                  {money(n)}
+                </button>
+              ))}
+            </div>
+          )}
           <label>
             Payment date and time (IST)
             <input
               name="paid_at"
               type="datetime-local"
               required
-              defaultValue={e?.paid_at.slice(0, 16) ?? localTime()}
+              defaultValue={e?.paid_at.slice(0, 16) ?? draft?.paid_at ?? localTime()}
             />
           </label>
           <label>
@@ -146,7 +221,7 @@ export function Editor({
             <input
               name="reference"
               readOnly={e?.captured}
-              defaultValue={e ? referenceNo(e) : ''}
+              defaultValue={e ? referenceNo(e) : (draft?.reference ?? '')}
               placeholder="Optional · UTR or transaction ID"
               pattern={
                 e?.captured ? undefined : '[0-9]{12}|(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9\\-]{8,48}'
@@ -177,9 +252,56 @@ export function Editor({
               )}
             </div>
           )}
+          {capture && editable && (
+            <div className="actions">
+              <button name="retry" type="submit" formNoValidate className="secondary">
+                {demo ? 'Simulate AI retry' : 'Retry with AI'}
+              </button>
+              <button name="discard" type="submit" formNoValidate className="danger">
+                Discard
+              </button>
+            </div>
+          )}
         </fieldset>
       </form>
     </dialog>
+  )
+}
+
+function ReceiptPreview({ capture }: { capture: Capture }) {
+  const [photo, setPhoto] = useState('')
+  const [failed, setFailed] = useState(false)
+  return (
+    <details
+      className="receipt"
+      onToggle={async (ev) => {
+        if (!ev.currentTarget.open || photo || demo) return
+        setFailed(false)
+        try {
+          const data = await rpc<string>('capture_image', { capture_id: capture.id })
+          if (!data) throw Error()
+          setPhoto('data:image/' + (data.startsWith('/9j/') ? 'jpeg' : 'png') + ';base64,' + data)
+        } catch {
+          setFailed(true)
+        }
+      }}
+    >
+      <summary>View receipt</summary>
+      {demo ? (
+        <figure>
+          <small>Sample receipt</small>
+          <h2>Paid ₹280</h2>
+          <b>Mango Tree Café</b>
+          <small>Includes ₹40 tip</small>
+        </figure>
+      ) : failed ? (
+        <p>Could not load the receipt. Reopen to try again.</p>
+      ) : photo ? (
+        <img src={photo} alt="Original payment receipt" />
+      ) : (
+        <p>Loading receipt…</p>
+      )}
+    </details>
   )
 }
 
@@ -248,16 +370,19 @@ function UPISetup() {
       <p>
         <b>First capture.</b> Keep the success heading, amount, date, time and reference visible.
         Press and hold the Action Button once. Allow the requested permissions and check the
-        notification before locking your phone. Tandem can check the category in the background
-        after saving. If the receipt shows only the last four digits next to the payment time, check
-        the amount in <b>Needs review</b>. A missing bank stays blank and never requires review on
-        its own. For receipts without a year, use a payment from today or yesterday in India.
+        notification before locking your phone. “Payment captured” means Tandem has the receipt. It
+        checks the payment in the background. Open <b>Review → Failed to record</b> to fix a
+        receipt, retry or discard it. If the receipt shows only the last four digits next to the
+        payment time, check the amount in <b>Needs review</b>. A missing bank stays blank and never
+        requires review on its own. For receipts without a year, use a payment from today or
+        yesterday in India.
       </p>
       <p>
         <b>Privacy.</b> Only capture a completed payment. Hide notifications and never capture a
         PIN, OTP or sign-in screen. Supabase receives the screenshot and extracted text. Tandem may
-        send both to Cloudflare AI to check payment details and suggest a category. Tandem saves the
-        expense without storing the screenshot or raw text.
+        send both to Cloudflare AI to check payment details and suggest a category. Your household
+        can view the receipt during review. Tandem stores the screenshot and text privately until it
+        records the payment, finds a duplicate or you discard the receipt.
       </p>
     </details>
   )

@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0'
 import { handleReceipt } from './receipt.ts'
-import type { Vision } from './vision.ts'
-declare const EdgeRuntime: { waitUntil(task: Promise<void>): void }
+import { processCapture, type Inbox } from './capture.ts'
+declare const EdgeRuntime: { waitUntil(task: Promise<unknown>): void }
 const db = createClient(
   Deno.env.get('SUPABASE_URL')!,
   JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS')!).default,
@@ -24,7 +24,7 @@ async function classify(merchant: string, extract = false) {
   if (response.ok) return await response.text()
 }
 
-const vision: Vision = {
+const inbox: Inbox = {
   classify,
   waitUntil: (task) => EdgeRuntime.waitUntil(task),
   async read(text, image, retry) {
@@ -39,14 +39,45 @@ const vision: Vision = {
     })
     if (response.status === 200) return response.json()
   },
-  async apply(args) {
-    const { error } = await db.rpc('apply_vision', args)
+  async enqueue(args) {
+    const { data, error } = await db.rpc('enqueue_capture', args)
     if (error) throw error
+    return data
+  },
+  async finish(args) {
+    const { data, error } = await db.rpc('finish_capture', args)
+    if (error) throw error
+    return data
   },
 }
 
-Deno.serve((request) =>
-  handleReceipt(
+async function retry(request: Request, id: string) {
+  const headers = {
+    'Access-Control-Allow-Origin': 'https://tandem-31s.pages.dev',
+    'Access-Control-Allow-Headers': 'authorization, apikey, x-client-info, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Cache-Control': 'no-store',
+  }
+  const reply = (status: number) => Response.json({ status }, { status, headers })
+  if (request.method === 'OPTIONS') return new Response(null, { headers })
+  if (request.method !== 'POST') return reply(405)
+  const jwt = request.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1]
+  if (!jwt) return reply(401)
+  const {
+    data: { user },
+  } = await db.auth.getUser(jwt)
+  if (!user) return reply(401)
+  const { data, error } = await db.rpc('retry_capture', { capture_id: id, actor: user.id })
+  if (error) return reply(503)
+  if (!data) return reply(409)
+  inbox.waitUntil(processCapture(inbox, id, data))
+  return reply(202)
+}
+
+Deno.serve((request) => {
+  const id = new URL(request.url).searchParams.get('retry')
+  if (id) return retry(request, id)
+  return handleReceipt(
     request,
     async (credential, receipt, tryAI) => {
       if (tryAI === undefined) {
@@ -64,6 +95,6 @@ Deno.serve((request) =>
       if (error) throw error
       return data === true
     },
-    vision,
-  ),
-)
+    inbox,
+  )
+})
