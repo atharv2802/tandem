@@ -36,7 +36,7 @@ export function draftFields(text: string) {
     ...new Set(
       [
         ...text.matchAll(
-          /(?:₹|\bINR\b|\bRs\.?|^[·•tR'’]|^Amount\s*:?)\s*(\d[\d,]*(?:\.\d{1,2})?)(?![\d.])/gim,
+          /(?:₹|\bINR\b|\bRs\.?|^[·•$tR'’]|^Amount\s*:?)\s*(\d[\d,]*(?:\.\d{1,2})?)(?![\d.])/gim,
         ),
       ]
         .map((m) => Math.round(Number(m[1].replaceAll(',', '')) * 100))

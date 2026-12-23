@@ -62,7 +62,7 @@ export function repairFields(text: string) {
     // A copy icon beside an ID can be read as a letter or a symbol, never a digit.
     .replace(/^((?:UPI )?(?:transaction|txn) id) ?(?:[Il|]|[^\w\s:.])$/gim, '$1')
     .replace(/(?<![\da-z])(\d{12}|\d{4} \d{4} \d{4})(?:[Il|]| ?[^\w\s]| [a-z])$/gim, '$1')
-    .replace(/^(?<!\bid[:. ]?\n)[tR'’·•] *(\d[\d,.]{0,14})$/gim, '₹$1')
+    .replace(/^(?<!\bid[:. ]?\n)[$tR'’·•] *(\d[\d,.]{0,14})$/gim, '₹$1')
   // A pair of bare numbers is useful only across a labelled debit.
   const paid = source.search(/^(?:paid|sent) to\b/im)
   const debit = source.search(/^debited from\b/im)
