@@ -821,8 +821,8 @@
     --dusk: 128%;
   }
   .sun {
-    left: 53%;
-    top: 40px;
+    left: 58%; /* clear of the sibling apps in the header */
+    top: 134px;
     width: 96px;
   }
   .whale,

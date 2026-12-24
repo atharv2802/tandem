@@ -1889,3 +1889,69 @@ dialog.print[open] {
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
 }
+
+/* The two sibling apps, next to the name of this one. */
+.apps {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.apps .word {
+  margin-right: 10px;
+}
+.app {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 560;
+  color: inherit;
+  text-decoration: none;
+  opacity: 0.86;
+}
+.app img {
+  width: 20px;
+  height: 20px;
+}
+.app:hover {
+  opacity: 1;
+  background: #ffffff1c;
+}
+@media (max-width: 1130px) {
+  .app span {
+    display: none;
+  }
+  .apps .word {
+    margin-right: 4px;
+  }
+}
+@media (max-width: 690px) {
+  .app {
+    padding: 0 7px;
+  }
+  .app img {
+    width: 23px;
+    height: 23px;
+  }
+}
+/* "Opening…" shows only when that takes a moment. */
+@media (prefers-reduced-motion: no-preference) {
+  .opening {
+    animation: opening 0.3s 0.4s backwards;
+  }
+  form.login {
+    animation: opening 0.3s;
+  }
+}
+@keyframes opening {
+  from {
+    opacity: 0;
+  }
+}
+/* Keeps the credit at the foot of the page until the numbers are there. */
+.loading {
+  min-height: 100vh;
+}

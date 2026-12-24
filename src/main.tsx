@@ -29,7 +29,7 @@ import {
   PiggyBank,
   Plus,
 } from 'lucide-react'
-import Scene, { Backdrop, Maker, Outro, RIDE, stops, still, Tale, type News } from './Scene'
+import Scene, { arrive, Backdrop, Maker, Outro, RIDE, stops, still, Tale, type News } from './Scene'
 import { Avatar, MerchantIcon } from './shared'
 import { Editor, Preferences } from './forms'
 import { SavingEditor, Savings } from './Savings'
@@ -37,6 +37,7 @@ import {
   db,
   demo,
   showcase,
+  siblings,
   type Capture,
   rpc,
   exportCsv,
@@ -105,7 +106,7 @@ function Login() {
   )
 }
 function App() {
-  const [session, setSession] = useState(demo ? 'demo' : '')
+  const [session, setSession] = useState(demo ? 'demo' : db ? undefined : '')
   const [state, setState] = useState<Ledger>()
   const [err, setErr] = useState('')
   const revision = useRef(0)
@@ -156,6 +157,13 @@ function App() {
   useEffect(() => {
     if (ready) return startByDefault()
   }, [ready])
+  // Until it is known who is signed in, only the sky shows.
+  if (session === undefined)
+    return (
+      <div className="center">
+        <Scene />
+      </div>
+    )
   if (!session) return <Login />
   if (!state || (!demo && state.me !== session))
     return (
@@ -169,7 +177,7 @@ function App() {
             <button onClick={() => db?.auth.signOut()}>Sign out</button>
           </>
         ) : (
-          <p>Opening your household…</p>
+          <p className="opening">Opening your household…</p>
         )}
       </div>
     )
@@ -193,16 +201,8 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
     const from = lastTab.current
     const to = activeTab.current
     lastTab.current = to
-    if (still()) return
-
-    const reveal = content.current!.animate(
-      [
-        { opacity: 0.45, transform: 'translateY(12px)' },
-        { opacity: 1, transform: 'none' },
-      ],
-      { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' },
-    )
-    if (from && to) {
+    arrive(content.current!.children)
+    if (from && to && !still()) {
       const shift = from.offsetLeft - to.offsetLeft
       const scale = from.offsetWidth / to.offsetWidth
       to.querySelector('.navPill')!.animate(
@@ -210,7 +210,6 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
         { duration: 330, easing: 'cubic-bezier(.22,.85,.25,1)' },
       )
     }
-    return () => reveal.cancel()
   }, [page])
   const [selection, setSelection] = useState<Selection>({})
   const [filters, setFilters] = useState(false)
@@ -610,9 +609,17 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
         />
         <header className="mast">
           <div className="head shell">
-            <button onClick={() => navigate('Home')}>
-              <Logo />
-            </button>
+            <div className="apps">
+              <button onClick={() => navigate('Home')}>
+                <Logo />
+              </button>
+              {siblings.map(([name, site]) => (
+                <a key={name} className="app" href={site} aria-label={'Open ' + name}>
+                  <img src={`/${name.toLowerCase()}.svg`} alt="" />
+                  <span>{name}</span>
+                </a>
+              ))}
+            </div>
             <nav className="nav">
               {pages.map((name, i) => {
                 const Icon = icons[i]
@@ -727,7 +734,7 @@ function Home({ data, refresh }: { data: Ledger; refresh: () => Promise<void> })
           ) : page === 'Transactions' || page === 'Review' ? (
             transactions()
           ) : (
-            <Suspense fallback={<div className="empty">Loading spending…</div>}>
+            <Suspense fallback={<div className="empty loading">Loading spending…</div>}>
               <Summary
                 entries={entries}
                 captures={data.captures}
