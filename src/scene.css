@@ -2,13 +2,12 @@
 .world {
   --head: 78px;
   --h: 344px;
-  --dusk: 100%; /* lower on Home, where words stand in the sky */
   position: relative;
   min-height: 100dvh;
 }
 .world[data-page='Home'] {
   --h: 486px;
-  --dusk: 115%;
+  --dusk: 115%; /* the sunset is lower here, where words stand in the sky */
 }
 .world > .mast,
 .world > main {
@@ -54,7 +53,8 @@
   height: 100%;
 }
 .sky {
-  background: linear-gradient(#23265c, #7d4a86 40%, #e98263 70%, #ffc27a 92%) 0 0 / 100% var(--dusk);
+  background: linear-gradient(#23265c, #7d4a86 40%, #e98263 70%, #ffc27a 92%) 0 0 / 100%
+    var(--dusk, 100%);
 }
 .stars circle {
   fill: var(--star);

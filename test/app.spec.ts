@@ -85,6 +85,12 @@ test('responsive layout, filters, review and sign-in boundaries', async ({ page 
   await expect(page.locator('.rule')).toContainText('Amended')
 })
 
+test('the sunset is there before the household is', async ({ page }) => {
+  await page.route('**/demo', () => {}) // never answers
+  await page.goto('/')
+  await expect(page.locator('.center .sky')).toHaveCSS('background-image', /gradient/)
+})
+
 test('household analytics, hidden amounts and transaction drill-downs', async ({ page }) => {
   const nav = (name: string) => page.locator('nav').getByRole('button', { name }).click()
   const button = (name: string) => page.getByRole('button', { name, exact: true })
