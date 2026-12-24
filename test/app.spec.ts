@@ -701,3 +701,30 @@ test('savings stay apart from spending, fill a goal, and take in a payment', asy
   await expect(goal).toHaveCount(0)
   expect(await rupees('Total savings')).toBe(total + 16500)
 })
+test('the sibling apps open from the header, and a page is there at once', async ({ page }) => {
+  for (const width of [360, 700, 900, 1360]) {
+    await page.setViewportSize({ width, height: 780 })
+    await page.goto('/')
+    await expect(page.getByRole('link', { name: 'Open Lantern' })).toHaveAttribute(
+      'href',
+      'https://lantern-9tn.pages.dev/demo/',
+    )
+    await expect(page.getByRole('link', { name: 'Open Trellis' })).toHaveAttribute(
+      'href',
+      'https://trellis-bcx.pages.dev/demo/',
+    )
+    await expect
+      .poll(() => page.evaluate(() => [...document.images].every((i) => i.naturalWidth)))
+      .toBe(true)
+    // Nothing in the header touches its neighbour or leaves the page.
+    const [apps, right] = [page.locator('.apps'), page.locator('.head .right')]
+    const [a, b] = [(await apps.boundingBox())!, (await right.boundingBox())!]
+    expect(a.x + a.width).toBeLessThan(b.x)
+    if (width > 690)
+      expect(a.x + a.width).toBeLessThanOrEqual((await page.locator('.nav').boundingBox())!.x)
+    expect(b.x + b.width).toBeLessThanOrEqual(width)
+  }
+  await page.getByRole('button', { name: 'Savings' }).click()
+  await page.getByRole('button', { name: 'Analytics' }).click()
+  await expect(page.getByRole('heading', { name: 'Analytics', exact: true })).toBeVisible()
+})

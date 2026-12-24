@@ -6,6 +6,18 @@ export const stops = ['Home', 'Analytics', 'Transactions', 'Savings', 'Review', 
 export const RIDE = 1150
 export const LAND = 1050 // a receipt's fall, matching .falling in scene.css
 export const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+/* A new page is there at once, and its parts rise into place one after another. */
+export function arrive(parts: Iterable<Element>) {
+  if (still()) return
+  ;[...parts].forEach((part, i) =>
+    part.animate([{ opacity: 0, transform: 'translateY(18px)' }, {}], {
+      duration: 420,
+      delay: Math.min(i, 6) * 50,
+      easing: 'cubic-bezier(.2,.8,.2,1)',
+      fill: 'backwards',
+    }),
+  )
+}
 
 /* Terrain is drawn from whole-number waves, so each tile repeats without a seam. */
 let seed = 7
